@@ -1,0 +1,7 @@
+{
+  "name": "naturally-contract-tooling",
+  "private": true,
+  "type": "module",
+  "description": "Isolated TypeScript 5 toolchain for OpenAPI generation; never shipped to the browser",
+  "dependencies": { "openapi-typescript": "7.13.0", "typescript": "5.9.3" }
+}
