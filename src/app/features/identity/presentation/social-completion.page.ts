@@ -1,0 +1,150 @@
+import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ApiProblem, toApiProblem } from '../../../core/api-problem';
+import { ButtonDirective } from '../../../shared/ui/atoms/button.directive';
+import { NoticeComponent } from '../../../shared/ui/molecules/notice.component';
+import { AuthLayoutComponent } from '../../../shared/ui/templates/auth-layout.component';
+import { IdentityAccountApi } from '../data-access/identity-account-api';
+import { consumeProofFragment, PendingRegistration } from '../domain/identity-contracts';
+import { safeReturnUrl } from '../domain/account';
+import { notifyOpener, SOCIAL_WINDOW } from '../application/social-auth';
+import { SessionStore } from '../application/session-store';
+import { AccountFormComponent, IdentityField } from './account-form.component';
+@Component({
+  selector: 'nat-social-completion-page',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [RouterLink, ButtonDirective, NoticeComponent, AuthLayoutComponent, AccountFormComponent],
+  template: `<nat-auth-layout heading="Vamos concluir seu acesso">
+    @if (busy()) {
+      <p role="status">Consultando sua conta…</p>
+    }
+    @if (problem(); as error) {
+      <nat-notice [message]="error.message" [reference]="error.correlationId" />
+    }
+    @if (message()) {
+      <p role="status">{{ message() }}</p>
+    }
+    @if (pending(); as registration) {
+      <p>
+        Complete os dados para criar sua conta Naturally. Usar o mesmo e-mail de outra conta não vincula os
+        acessos automaticamente.
+      </p>
+      <nat-account-form
+        formId="social-registration"
+        [fields]="fields"
+        [values]="{ email: registration.email || '' }"
+        [busy]="busy()"
+        [errors]="problem()?.fields || {}"
+        submitLabel="Criar minha conta"
+        (submitted)="complete($event)"
+      />
+      <details>
+        <summary>Confirmar ou alterar meu e-mail</summary>
+        <p>
+          Abra o link recebido neste mesmo navegador. Se sua conta já usa este e-mail, entre nela e vincule o
+          provedor em Segurança.
+        </p>
+        <nat-account-form
+          formId="social-mailbox"
+          [fields]="emailFields"
+          [busy]="busy()"
+          submitLabel="Enviar confirmação"
+          (submitted)="sendEmail($event['email'])"
+        />
+      </details>
+      <button natButton tone="secondary" [disabled]="busy()" (click)="cancel()">Cancelar cadastro</button>
+    } @else if (!busy()) {
+      <button natButton tone="secondary" (click)="load()">Consultar novamente</button>
+    }
+    <p><a routerLink="/auth/login">Voltar para entrar</a></p>
+  </nat-auth-layout>`,
+})
+export class SocialCompletionPage {
+  private readonly api = inject(IdentityAccountApi);
+  private readonly session = inject(SessionStore);
+  private readonly browser = inject(SOCIAL_WINDOW);
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
+  private readonly mode = this.route.snapshot.data['mode'];
+  private readonly destination = safeReturnUrl(this.route.snapshot.queryParamMap?.get('returnUrl') ?? null);
+  readonly pending = signal<PendingRegistration | null>(null);
+  readonly busy = signal(false);
+  readonly problem = signal<ApiProblem | null>(null);
+  readonly message = signal('');
+  readonly fields: readonly IdentityField[] = [
+    { key: 'name', label: 'Seu nome', autocomplete: 'name', maxLength: 255 },
+    {
+      key: 'username',
+      label: 'Nome de usuário',
+      autocomplete: 'username',
+      minLength: 4,
+      maxLength: 20,
+      pattern: '^[a-zA-Z0-9]+(?:[._][a-zA-Z0-9]+)?$',
+    },
+    { key: 'email', label: 'E-mail', type: 'email', autocomplete: 'email', maxLength: 255 },
+  ];
+  readonly emailFields = [this.fields[2]];
+  constructor() {
+    const cleanup = notifyOpener(this.browser);
+    inject(DestroyRef).onDestroy(cleanup);
+    void this.load();
+  }
+  async load(): Promise<void> {
+    if (this.busy()) return;
+    this.busy.set(true);
+    this.problem.set(null);
+    try {
+      if (this.mode === 'verify-email') {
+        const proof = consumeProofFragment(this.browser.location, this.browser.history);
+        if (proof.token) await this.api.verifyMailbox(proof.token);
+      }
+      const state = await this.session.refresh();
+      if (state.status === 'unavailable') throw new Error('Session unavailable');
+      if (state.status === 'authenticated') {
+        this.message.set('Acesso concluído. Você pode voltar à janela principal.');
+        if (!this.browser.opener) await this.router.navigateByUrl(this.destination);
+      } else this.pending.set(await this.api.pending());
+    } catch (error) {
+      this.problem.set(toApiProblem(error));
+    } finally {
+      this.busy.set(false);
+    }
+  }
+  async complete(values: Record<string, string>): Promise<void> {
+    await this.run(async () => {
+      await this.api.completeRegistration({
+        name: values['name'],
+        username: values['username'],
+        email: values['email'],
+      });
+      this.pending.set(null);
+      if ((await this.session.refresh()).status === 'authenticated')
+        await this.router.navigateByUrl(this.destination);
+      else this.message.set('Cadastro enviado. Consulte sua sessão antes de continuar.');
+    });
+  }
+  async sendEmail(email: string): Promise<void> {
+    await this.run(async () => {
+      await this.api.requestMailbox(email);
+      this.message.set('Se o envio estiver disponível, você receberá as instruções por e-mail.');
+    });
+  }
+  async cancel(): Promise<void> {
+    await this.run(async () => {
+      await this.api.cancelRegistration();
+      await this.router.navigateByUrl('/auth/login');
+    });
+  }
+  private async run(action: () => Promise<void>): Promise<void> {
+    if (this.busy()) return;
+    this.busy.set(true);
+    this.problem.set(null);
+    try {
+      await action();
+    } catch (error) {
+      this.problem.set(toApiProblem(error));
+    } finally {
+      this.busy.set(false);
+    }
+  }
+}
