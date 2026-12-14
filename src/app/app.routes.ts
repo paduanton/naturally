@@ -1,0 +1,137 @@
+import { Routes } from '@angular/router';
+import { sessionGuard } from './features/identity/application/session-guard';
+import { recipeEditorGuard } from './features/recipes/application/recipe-editor.guard';
+export const routes: Routes = [
+  { path: '', pathMatch: 'full', redirectTo: 'recipes' },
+  { path: 'login', redirectTo: 'auth/login' },
+  {
+    path: 'auth/login',
+    title: 'Entrar · Naturally',
+    loadComponent: () => import('./features/identity/presentation/login.page').then((m) => m.LoginPage),
+  },
+  {
+    path: 'auth/register',
+    title: 'Criar conta · Naturally',
+    loadComponent: () => import('./features/identity/presentation/register.page').then((m) => m.RegisterPage),
+  },
+  {
+    path: 'account',
+    title: 'Minha conta · Naturally',
+    canActivate: [sessionGuard],
+    loadComponent: () => import('./features/identity/presentation/account.page').then((m) => m.AccountPage),
+  },
+  {
+    path: 'auth/forgot-password',
+    title: 'Recuperar acesso · Naturally',
+    data: { mode: 'request' },
+    loadComponent: () => import('./features/identity/presentation/recovery.page').then((m) => m.RecoveryPage),
+  },
+  {
+    path: 'auth/reset-password',
+    title: 'Nova senha · Naturally',
+    data: { mode: 'reset' },
+    loadComponent: () => import('./features/identity/presentation/recovery.page').then((m) => m.RecoveryPage),
+  },
+  {
+    path: 'auth/restore-account',
+    title: 'Restaurar conta · Naturally',
+    data: { mode: 'restore' },
+    loadComponent: () => import('./features/identity/presentation/recovery.page').then((m) => m.RecoveryPage),
+  },
+  {
+    path: 'auth/complete',
+    title: 'Concluir acesso · Naturally',
+    data: { mode: 'complete' },
+    loadComponent: () =>
+      import('./features/identity/presentation/social-completion.page').then((m) => m.SocialCompletionPage),
+  },
+  {
+    path: 'auth/social/complete',
+    title: 'Concluir cadastro · Naturally',
+    data: { mode: 'registration' },
+    loadComponent: () =>
+      import('./features/identity/presentation/social-completion.page').then((m) => m.SocialCompletionPage),
+  },
+  {
+    path: 'auth/social/verify-email',
+    title: 'Confirmar e-mail · Naturally',
+    data: { mode: 'verify-email' },
+    loadComponent: () =>
+      import('./features/identity/presentation/social-completion.page').then((m) => m.SocialCompletionPage),
+  },
+  {
+    path: 'settings/security',
+    title: 'Segurança · Naturally',
+    canActivate: [sessionGuard],
+    loadComponent: () => import('./features/identity/presentation/security.page').then((m) => m.SecurityPage),
+  },
+  {
+    path: 'settings/profile',
+    title: 'Perfil · Naturally',
+    canActivate: [sessionGuard],
+    loadComponent: () =>
+      import('./features/identity/presentation/profile-settings.page').then((m) => m.ProfileSettingsPage),
+  },
+  {
+    path: 'recipes',
+    title: 'Receitas · Naturally',
+    loadComponent: () =>
+      import('./features/recipes/presentation/recipe-directory.page').then((m) => m.RecipeDirectoryPage),
+  },
+  {
+    path: 'recipes/new',
+    title: 'Compartilhar receita · Naturally',
+    canActivate: [sessionGuard],
+    canDeactivate: [recipeEditorGuard],
+    loadComponent: () =>
+      import('./features/recipes/presentation/recipe-editor.page').then((m) => m.RecipeEditorPage),
+  },
+  {
+    path: 'recipes/:id/edit',
+    title: 'Editar receita · Naturally',
+    canActivate: [sessionGuard],
+    canDeactivate: [recipeEditorGuard],
+    loadComponent: () =>
+      import('./features/recipes/presentation/recipe-editor.page').then((m) => m.RecipeEditorPage),
+  },
+  {
+    path: 'recipes/:id',
+    title: 'Receita · Naturally',
+    loadComponent: () =>
+      import('./features/recipes/presentation/recipe-detail.page').then((m) => m.RecipeDetailPage),
+  },
+  {
+    path: 'people',
+    title: 'Comunidade · Naturally',
+    canActivate: [sessionGuard],
+    loadComponent: () => import('./features/community/presentation/people.page').then((m) => m.PeoplePage),
+  },
+  {
+    path: 'people/:username',
+    title: 'Cozinha da comunidade · Naturally',
+    loadComponent: () => import('./features/community/presentation/people.page').then((m) => m.PeoplePage),
+  },
+  {
+    path: 'favorites',
+    title: 'Favoritos · Naturally',
+    canActivate: [sessionGuard],
+    loadComponent: () =>
+      import('./features/community/presentation/collections.page').then((m) => m.CollectionsPage),
+  },
+  {
+    path: 'rankings/:ranking',
+    title: 'Receitas da comunidade · Naturally',
+    loadComponent: () =>
+      import('./features/community/presentation/collections.page').then((m) => m.CollectionsPage),
+  },
+  {
+    path: 'reports',
+    title: 'Fale conosco · Naturally',
+    loadComponent: () => import('./features/community/presentation/report.page').then((m) => m.ReportPage),
+  },
+  {
+    path: '**',
+    title: 'Página não encontrada · Naturally',
+    loadComponent: () => import('./shared/ui/pages/not-found.page').then((m) => m.NotFoundPage),
+  },
+];
