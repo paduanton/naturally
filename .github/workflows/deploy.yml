@@ -1,0 +1,65 @@
+name: Promote approved frontend digest
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        type: choice
+        options: [staging, production]
+        required: true
+      digest:
+        description: Previously validated ACR image digest (sha256:...)
+        type: string
+        required: true
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: deploy-${{ inputs.environment }}
+  cancel-in-progress: false
+jobs:
+  deploy:
+    environment: ${{ inputs.environment }}
+    # Requires a fixed-egress runner whose CIDR is allowed by the AKS API firewall.
+    runs-on: [self-hosted, linux, naturally-deploy]
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a
+      - name: Validate immutable input
+        env:
+          IMAGE_DIGEST: ${{ inputs.digest }}
+        run: '[[ "$IMAGE_DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]'
+      - uses: azure/login@81f1f7d0bfd9e30a97ca3e8195a1d1c9f89eabb5
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - uses: azure/aks-set-context@8ad8c07d623447573c93cca3328c816f1f063a88
+        with:
+          resource-group: ${{ vars.AKS_RESOURCE_GROUP }}
+          cluster-name: ${{ vars.AKS_CLUSTER_NAME }}
+          admin: 'false'
+          use-kubelogin: 'true'
+      - uses: azure/setup-helm@4d54ae551f82e77ff2939bbc3ed9596a193c1be1
+        with: { version: v4.3.3 }
+      - name: Promote same image and environment-specific public configuration
+        env:
+          IMAGE_DIGEST: ${{ inputs.digest }}
+          IMAGE_REPOSITORY: ${{ vars.ACR_LOGIN_SERVER }}/naturally
+          PUBLIC_HOST: ${{ vars.PUBLIC_HOST }}
+          NAMESPACE: ${{ vars.KUBERNETES_NAMESPACE }}
+          BFF_NAMESPACE: ${{ vars.BFF_NAMESPACE }}
+          BFF_SERVICE: ${{ vars.BFF_SERVICE }}
+        run: |
+          helm upgrade --install naturally infra/helm/naturally --namespace "$NAMESPACE" --rollback-on-failure --wait --timeout 5m \
+            --set-string image.repository="$IMAGE_REPOSITORY" --set-string image.digest="$IMAGE_DIGEST" \
+            --set-string runtime.version="$IMAGE_DIGEST" --set gateway.enabled=true \
+            --set-string gateway.hostname="$PUBLIC_HOST" --set-string gateway.namespace="$NAMESPACE" \
+            --set-string networkPolicy.gatewayNamespace="$NAMESPACE" \
+            --set-string bff.namespace="$BFF_NAMESPACE" --set-string bff.serviceName="$BFF_SERVICE"
+      - name: Read-only deployment smoke
+        env:
+          PUBLIC_HOST: ${{ vars.PUBLIC_HOST }}
+        run: |
+          curl --fail --silent --show-error "https://$PUBLIC_HOST/runtime-config.json" > /tmp/runtime-config.json
+          curl --fail --silent --show-error "https://$PUBLIC_HOST/auth/login" > /dev/null
+          test "$(curl --silent --output /dev/null --write-out '%{http_code}' "https://$PUBLIC_HOST/api/v1/auth/me")" = 401

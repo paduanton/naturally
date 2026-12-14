@@ -1,0 +1,61 @@
+name: Publish approved frontend image
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  quality:
+    uses: ./.github/workflows/quality.yml
+  publish:
+    needs: quality
+    environment: image-publication
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a
+      - uses: actions/setup-node@c51defed3c66206641406608e98ae1bd1e8d327f
+        with: { node-version-file: .nvmrc, cache: npm }
+      - run: npm ci
+      - run: npm ci --prefix tools/contracts
+      - run: |
+          npm run contracts:check
+          npm run lint
+          npm run typecheck
+          npm run test:coverage
+          npm run test:mock
+          npm run catalog:check
+      - run: npm audit --audit-level=moderate
+      - uses: azure/login@81f1f7d0bfd9e30a97ca3e8195a1d1c9f89eabb5
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Authenticate registry with short-lived Azure credentials
+        env:
+          ACR_NAME: ${{ vars.ACR_NAME }}
+        run: az acr login --name "$ACR_NAME"
+      - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130
+        with: { platforms: arm64 }
+      - uses: docker/setup-buildx-action@bf8388060db527dff14f48b6a5fdbe70763c1213
+      - uses: docker/build-push-action@701ce7f32c417b7cd6138a18eb2da89f834fa296
+        id: build
+        with:
+          context: .
+          push: true
+          platforms: linux/amd64,linux/arm64
+          tags: ${{ vars.ACR_LOGIN_SERVER }}/naturally:${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          provenance: mode=max
+          sbom: true
+      - name: Record immutable artifact
+        env:
+          IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
+          IMAGE_REPOSITORY: ${{ vars.ACR_LOGIN_SERVER }}/naturally
+        run: |
+          printf '%s@%s\n' "$IMAGE_REPOSITORY" "$IMAGE_DIGEST" > image-reference.txt
+          printf 'Published `%s@%s`\n' "$IMAGE_REPOSITORY" "$IMAGE_DIGEST" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with: { name: 'image-${{ github.sha }}', path: image-reference.txt, retention-days: 90 }
