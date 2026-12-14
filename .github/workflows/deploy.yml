@@ -39,7 +39,7 @@ jobs:
           cluster-name: ${{ vars.AKS_CLUSTER_NAME }}
           admin: 'false'
           use-kubelogin: 'true'
-      - uses: azure/setup-helm@4d54ae551f82e77ff2939bbc3ed9596a193c1be1
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with: { version: v4.3.3 }
       - name: Promote same image and environment-specific public configuration
         env:
