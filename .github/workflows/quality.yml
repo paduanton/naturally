@@ -1,0 +1,123 @@
+name: Frontend quality
+on:
+  pull_request:
+  push:
+    branches: [master, main]
+  workflow_dispatch:
+  workflow_call:
+permissions:
+  contents: read
+concurrency:
+  group: quality-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  visual:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a
+      - uses: actions/setup-node@c51defed3c66206641406608e98ae1bd1e8d327f
+        with: { node-version-file: .nvmrc, cache: npm }
+      - run: npm ci
+      - run: npx playwright install chromium
+      - run: npm run test:visual
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: failure()
+        with:
+          name: visual-diff-${{ github.sha }}
+          path: test-results/visual/
+          retention-days: 7
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@c51defed3c66206641406608e98ae1bd1e8d327f
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            tools/contracts/package-lock.json
+      - run: npm ci
+      - run: npm ci --prefix tools/contracts
+      - run: npm run contracts:check
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm run test:coverage
+      - run: npm run test:mock
+      - run: npm run catalog:check
+      - run: npm run build
+      - run: npm run build-storybook
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:stories
+      - run: npm run test:e2e
+      - run: npm audit --audit-level=moderate
+      - run: npm audit --prefix tools/contracts --audit-level=moderate
+      - name: Prevent accidental environment files in tracked source
+        run: |
+          if git ls-files | grep -E '(^|/)\.env($|\.)'; then
+            echo 'Environment files must not be versioned.' >&2
+            exit 1
+          fi
+      - name: Scan source and Git history for credentials
+        uses: gitleaks/gitleaks-action@bcfb9cce635345aac9996cedc19b2de8e01b894f
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_COMMENTS: 'false'
+          GITLEAKS_ENABLE_SUMMARY: 'false'
+          GITLEAKS_ENABLE_UPLOAD_ARTIFACT: 'false'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: frontend-evidence-${{ github.sha }}
+          path: |
+            coverage/
+            playwright-report/
+            test-results/
+          retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: storybook-${{ github.sha }}
+          path: storybook-static/
+          retention-days: 7
+  infrastructure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a
+      - uses: azure/setup-helm@4d54ae551f82e77ff2939bbc3ed9596a193c1be1
+        with: { version: v4.3.3 }
+      - name: Validate chart without publishing
+        run: |
+          helm lint infra/helm/naturally --set-string image.digest=sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          helm template naturally infra/helm/naturally --set-string image.digest=sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa --set gateway.enabled=true > /tmp/naturally-rendered.yaml
+      - name: Compile Bicep without deploying
+        run: |
+          az bicep install --version v0.49.2
+          az bicep build --file infra/azure/main.bicep --outfile /tmp/naturally-arm.json
+          az bicep build --file infra/azure/deployment-identity.bicep --outfile /tmp/naturally-identity-arm.json
+      - run: COMPOSE_DISABLE_ENV_FILE=true docker compose config --quiet
+      - name: Build local container
+        run: docker build --tag naturally:test .
+      - name: Scan filesystem and infrastructure
+        uses: aquasecurity/trivy-action@475ab18123c21804f6ef7a5d0f5c80d7f136cc78
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: secret,misconfig
+          severity: HIGH,CRITICAL
+          exit-code: '1'
+          hide-progress: 'true'
+      - name: Scan built image
+        uses: aquasecurity/trivy-action@475ab18123c21804f6ef7a5d0f5c80d7f136cc78
+        with:
+          image-ref: naturally:test
+          scanners: vuln,secret
+          severity: HIGH,CRITICAL
+          exit-code: '1'
+          hide-progress: 'true'
+      - name: Smoke test static container boundaries
+        run: node infra/tests/container-smoke.mjs naturally:test
