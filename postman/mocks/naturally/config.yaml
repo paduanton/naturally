@@ -1,0 +1,11 @@
+version: 1
+id: 9f6d3cb5-c085-42cf-a843-239f173a064d
+name: Naturally BFF local
+slug: naturally-bff
+protocol: http
+port: 4301
+interceptRequests: true
+scenarios:
+  - name: default
+    path: ./default.cjs
+    default: true
