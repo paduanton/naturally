@@ -1,11 +1,32 @@
-version: '3.5'
 services:
-    web:
-      container_name: naturally-frontend
-      build: ./
-      volumes:
-        - './:/app'
-      ports:
-        - '80:4200'
-      command: >
-        bash -c "ng serve --host 0.0.0.0 --disableHostCheck true --port 4200"
+  web:
+    build: .
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    volumes:
+      - ./public/runtime-config.json:/usr/share/nginx/html/runtime-config.json:ro
+    expose: ["8080"]
+    restart: unless-stopped
+  gateway:
+    image: nginxinc/nginx-unprivileged:stable-alpine@sha256:f5116ed4606f3eb015dd4a8e28cb9b351476dc0ad4bc6e9f93b19cec130cdf03
+    entrypoint: [nginx]
+    command: [-g, "daemon off;"]
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    volumes:
+      - ./infra/nginx/local-gateway.conf:/etc/nginx/nginx.conf:ro
+    ports:
+      - "127.0.0.1:8088:8080"
+    extra_hosts:
+      - host.docker.internal:host-gateway
+    depends_on:
+      web:
+        condition: service_healthy
