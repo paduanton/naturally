@@ -1,0 +1,12 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "required": ["image", "runtime", "gateway", "bff", "replicaCount"],
+  "properties": {
+    "replicaCount": { "type": "integer", "minimum": 1 },
+    "image": { "type": "object", "required": ["repository", "digest"], "properties": { "repository": { "type": "string", "minLength": 1 }, "digest": { "type": "string", "pattern": "^sha256:[a-f0-9]{64}$" } }, "additionalProperties": false },
+    "runtime": { "type": "object", "required": ["apiBasePath", "version", "socialProviders"], "properties": { "apiBasePath": { "const": "/api/v1" }, "version": { "type": "string", "minLength": 1 }, "socialProviders": { "type": "array", "uniqueItems": true, "items": { "enum": ["google", "facebook", "x"] } } }, "additionalProperties": false },
+    "gateway": { "type": "object", "required": ["enabled", "hostname", "name", "namespace", "sectionName"], "properties": { "enabled": { "type": "boolean" }, "hostname": { "type": "string", "pattern": "^[a-z0-9][a-z0-9.-]+[a-z0-9]$" }, "name": { "type": "string", "minLength": 1 }, "namespace": { "type": "string", "minLength": 1 }, "sectionName": { "type": "string", "minLength": 1 } } },
+    "bff": { "type": "object", "required": ["serviceName", "namespace", "port"], "properties": { "serviceName": { "type": "string", "minLength": 1 }, "namespace": { "type": "string", "minLength": 1 }, "port": { "type": "integer", "minimum": 1, "maximum": 65535 } } }
+  }
+}

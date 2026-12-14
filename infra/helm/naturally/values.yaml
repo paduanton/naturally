@@ -1,0 +1,26 @@
+replicaCount: 1
+image:
+  repository: naturally.example.invalid/naturally
+  digest: ""
+runtime:
+  apiBasePath: /api/v1
+  version: "1.0.0"
+  socialProviders: []
+resources:
+  requests: { cpu: 25m, memory: 32Mi }
+  limits: { cpu: 250m, memory: 128Mi }
+gateway:
+  enabled: false
+  name: naturally
+  namespace: naturally
+  hostname: naturally.example.invalid
+  sectionName: https
+bff:
+  serviceName: naturally-bff
+  namespace: naturally-backend
+  port: 8080
+networkPolicy:
+  enabled: true
+  gatewayNamespace: naturally
+  gatewayPodLabels:
+    gateway.networking.k8s.io/gateway-name: naturally

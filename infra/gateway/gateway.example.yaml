@@ -1,0 +1,41 @@
+# Apply only after replacing hostname/certificate and authorizing external publication.
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: naturally
+  namespace: naturally
+spec:
+  gatewayClassName: approuting-istio
+  listeners:
+    - name: https
+      hostname: naturally.example.invalid
+      port: 443
+      protocol: HTTPS
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - kind: Secret
+            name: naturally-tls
+      allowedRoutes:
+        namespaces: { from: Same }
+    - name: http
+      hostname: naturally.example.invalid
+      port: 80
+      protocol: HTTP
+      allowedRoutes:
+        namespaces: { from: Same }
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: naturally-https-redirect
+  namespace: naturally
+spec:
+  parentRefs:
+    - name: naturally
+      sectionName: http
+  hostnames: [naturally.example.invalid]
+  rules:
+    - filters:
+        - type: RequestRedirect
+          requestRedirect: { scheme: https, statusCode: 301 }

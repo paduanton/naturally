@@ -1,0 +1,15 @@
+# Owned/applied by the backend namespace administrator, not by this frontend release.
+apiVersion: gateway.networking.k8s.io/v1beta1
+kind: ReferenceGrant
+metadata:
+  name: naturally-frontend-to-bff
+  namespace: naturally-backend
+spec:
+  from:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      namespace: naturally
+  to:
+    - group: ""
+      kind: Service
+      name: naturally-bff
