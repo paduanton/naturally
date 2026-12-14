@@ -1,0 +1,368 @@
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { firstValueFrom } from 'rxjs';
+import { RecipeApi } from '../data-access/recipe-api';
+import { categoryLabels, mealLabels, RecipeInput } from '../domain/recipe';
+import { ApiProblem, toApiProblem } from '../../../core/api-problem';
+import { ButtonDirective } from '../../../shared/ui/atoms/button.directive';
+import { NoticeComponent } from '../../../shared/ui/molecules/notice.component';
+@Component({
+  selector: 'nat-recipe-editor',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [ReactiveFormsModule, RouterLink, ButtonDirective, NoticeComponent],
+  template: `<section class="editor">
+    <a routerLink="/recipes">← Explorar receitas</a>
+    <p class="eyebrow">DA SUA COZINHA PARA A NOSSA MESA</p>
+    <h1>{{ id() ? 'Editar receita' : 'Compartilhar receita' }}</h1>
+    <p>
+      O salvamento acontece por etapas. Após a criação, a receita fica pública mesmo enquanto ingredientes e
+      preparo são salvos.
+    </p>
+    @if (loading()) {
+      <p role="status">Carregando receita…</p>
+    }
+    @if (problem(); as error) {
+      <nat-notice [message]="error.message" [reference]="error.correlationId" />
+    }
+    @if (completed().length) {
+      <p role="status">Etapas confirmadas: {{ completed().join(', ') }}.</p>
+    }
+    @if (id()) {
+      <p>
+        <a [routerLink]="['/recipes', id()]">Ver receita salva #{{ id() }}</a>
+      </p>
+    }
+    <form [formGroup]="form" (ngSubmit)="save()" novalidate>
+      <fieldset [disabled]="busy() || loading()">
+        <legend>Sobre a receita</legend>
+        <label>Título<input formControlName="title" maxlength="255" required /></label
+        ><label
+          >Descrição<textarea formControlName="description" rows="3" maxlength="65535" required></textarea>
+        </label>
+        <div class="columns">
+          <label
+            >Tempo de preparo (minutos)<input
+              type="number"
+              formControlName="minutes"
+              min="0"
+              max="71582788"
+              step="1"
+              required /></label
+          ><label
+            >Porções<input
+              type="number"
+              formControlName="yields"
+              min="0.01"
+              max="999999.99"
+              step="0.01"
+              required /></label
+          ><label
+            >Categoria<select formControlName="category">
+              @for (category of categories; track category) {
+                <option [value]="category">{{ categoryNames[category] }}</option>
+              }
+            </select></label
+          ><label
+            >Refeição<select formControlName="meal_type">
+              @for (meal of meals; track meal) {
+                <option [value]="meal">{{ mealNames[meal] }}</option>
+              }
+            </select></label
+          ><label
+            >Custo<select formControlName="cost">
+              @for (value of [1, 2, 3, 4, 5]; track value) {
+                <option [ngValue]="value">{{ value }} / 5</option>
+              }
+            </select></label
+          ><label
+            >Dificuldade<select formControlName="complexity">
+              @for (value of [1, 2, 3, 4, 5]; track value) {
+                <option [ngValue]="value">{{ value }} / 5</option>
+              }
+            </select></label
+          >
+        </div>
+        <label
+          >Vídeo no YouTube (opcional)<input
+            type="url"
+            formControlName="youtube_video_url"
+            placeholder="https://www.youtube.com/watch?..."
+            maxlength="2048" /></label
+        ><label
+          >Observações (opcional)<textarea formControlName="notes" rows="3" maxlength="65535"></textarea>
+        </label>
+      </fieldset>
+      <fieldset [disabled]="busy() || loading()">
+        <legend>Ingredientes</legend>
+        <div formArrayName="ingredients">
+          @for (group of ingredients.controls; track group; let i = $index) {
+            <div [formGroupName]="i" class="ingredient">
+              <label
+                >Medida {{ i + 1
+                }}<input formControlName="measure" maxlength="100" required placeholder="1 xícara" /></label
+              ><label
+                >Ingrediente {{ i + 1
+                }}<input formControlName="description" required placeholder="arroz" /></label
+              ><button
+                type="button"
+                (click)="ingredients.removeAt(i); form.markAsDirty()"
+                [attr.aria-label]="'Remover ingrediente ' + (i + 1)"
+              >
+                Remover
+              </button>
+            </div>
+          }
+        </div>
+        <button
+          natButton
+          tone="secondary"
+          type="button"
+          (click)="addIngredient()"
+          [disabled]="ingredients.length >= 100"
+        >
+          Adicionar ingrediente
+        </button>
+      </fieldset>
+      <fieldset [disabled]="busy() || loading()">
+        <legend>Preparo</legend>
+        <div formArrayName="instructions">
+          @for (group of instructions.controls; track group; let i = $index) {
+            <div [formGroupName]="i" class="instruction">
+              <label
+                >Passo {{ i + 1 }}<textarea formControlName="description" rows="3" required></textarea></label
+              ><button
+                type="button"
+                (click)="instructions.removeAt(i); form.markAsDirty()"
+                [attr.aria-label]="'Remover passo ' + (i + 1)"
+              >
+                Remover
+              </button>
+            </div>
+          }
+        </div>
+        <button
+          natButton
+          tone="secondary"
+          type="button"
+          (click)="addInstruction()"
+          [disabled]="instructions.length >= 100"
+        >
+          Adicionar passo</button
+        ><label
+          >Tags separadas por vírgula<input formControlName="tags" placeholder="caseiro, almoço, família"
+        /></label>
+      </fieldset>
+      @if (submitted() && form.invalid) {
+        <p role="alert">Confira os campos obrigatórios e os limites informados antes de salvar.</p>
+      }
+      <button natButton type="submit" [disabled]="busy() || loading()">
+        {{ busy() ? 'Salvando por etapas…' : id() ? 'Salvar alterações' : 'Criar e salvar receita' }}
+      </button>
+    </form>
+  </section>`,
+  styles: `
+    .editor {
+      max-width: 850px;
+      margin: 1rem auto;
+    }
+    h1 {
+      font: 2.8rem var(--font-editorial);
+    }
+    fieldset {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      border-radius: 1rem;
+      padding: 1.5rem;
+      display: grid;
+      gap: 1.25rem;
+    }
+    legend {
+      font: 1.4rem var(--font-editorial);
+      padding: 0 0.5rem;
+    }
+    label {
+      display: grid;
+      gap: 0.4rem;
+      font-size: 0.9rem;
+    }
+    textarea,
+    select {
+      font: inherit;
+      padding: 0.7rem;
+      border: 1px solid #998981;
+      border-radius: var(--radius);
+      background: var(--surface);
+    }
+    .columns {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1rem;
+    }
+    .ingredient {
+      display: grid;
+      grid-template-columns: 1fr 2fr auto;
+      gap: 0.75rem;
+      align-items: end;
+      margin-bottom: 1rem;
+    }
+    .instruction {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 0.75rem;
+      align-items: end;
+      margin-bottom: 1rem;
+    }
+    button {
+      min-height: 44px;
+    }
+    @media (max-width: 600px) {
+      .columns,
+      .ingredient {
+        grid-template-columns: 1fr;
+      }
+    }
+  `,
+})
+export class RecipeEditorPage {
+  private readonly api = inject(RecipeApi);
+  private readonly router = inject(Router);
+  private readonly fb = inject(FormBuilder).nonNullable;
+  readonly id = signal<number | null>(null);
+  readonly busy = signal(false);
+  readonly loading = signal(false);
+  readonly submitted = signal(false);
+  readonly problem = signal<ApiProblem | null>(null);
+  readonly completed = signal<string[]>([]);
+  readonly categoryNames = categoryLabels;
+  readonly mealNames = mealLabels;
+  readonly categories = Object.keys(categoryLabels);
+  readonly meals = Object.keys(mealLabels);
+  readonly ingredients = this.fb.array([this.ingredient()]);
+  readonly instructions = this.fb.array([this.instruction()]);
+  readonly form = this.fb.group({
+    title: ['', [Validators.required, Validators.maxLength(255)]],
+    description: ['', [Validators.required, Validators.maxLength(65535)]],
+    minutes: [30, [Validators.required, Validators.min(0), Validators.max(71582788)]],
+    yields: [2, [Validators.required, Validators.min(0.01), Validators.max(999999.99)]],
+    category: ['other'],
+    meal_type: ['other'],
+    cost: [1],
+    complexity: [1],
+    youtube_video_url: [''],
+    notes: [''],
+    ingredients: this.ingredients,
+    instructions: this.instructions,
+    tags: [''],
+  });
+  constructor() {
+    const id = Number(inject(ActivatedRoute).snapshot.paramMap.get('id'));
+    if (id) {
+      this.id.set(id);
+      void this.load(id);
+    }
+  }
+  private ingredient(measure = '', description = '') {
+    return this.fb.group({
+      measure: [measure, [Validators.required, Validators.maxLength(100)]],
+      description: [description, [Validators.required, Validators.maxLength(65535)]],
+    });
+  }
+  private instruction(description = '') {
+    return this.fb.group({ description: [description, [Validators.required, Validators.maxLength(65535)]] });
+  }
+  addIngredient(): void {
+    if (this.ingredients.length < 100) {
+      this.ingredients.push(this.ingredient());
+      this.form.markAsDirty();
+    }
+  }
+  addInstruction(): void {
+    if (this.instructions.length < 100) {
+      this.instructions.push(this.instruction());
+      this.form.markAsDirty();
+    }
+  }
+  private async load(id: number): Promise<void> {
+    this.loading.set(true);
+    try {
+      const recipe = await firstValueFrom(this.api.detail(id));
+      this.form.patchValue({
+        ...recipe,
+        minutes: recipe.cooking_time_seconds / 60,
+        yields: Number(recipe.yields),
+        youtube_video_url: recipe.youtube_video_url ?? '',
+        notes: recipe.notes ?? '',
+        tags: recipe.tags.join(', '),
+      });
+      this.ingredients.clear();
+      recipe.ingredients.forEach((item) =>
+        this.ingredients.push(this.ingredient(item.measure, item.description)),
+      );
+      this.instructions.clear();
+      recipe.instructions.forEach((item) => this.instructions.push(this.instruction(item.description)));
+      this.form.markAsPristine();
+    } catch (error) {
+      this.problem.set(toApiProblem(error));
+    } finally {
+      this.loading.set(false);
+    }
+  }
+  hasUnsavedChanges(): boolean {
+    return this.busy() || this.form.dirty;
+  }
+  async save(): Promise<void> {
+    if (this.busy() || this.loading()) return;
+    this.submitted.set(true);
+    this.form.markAllAsTouched();
+    if (this.form.invalid) return;
+    const value = this.form.getRawValue();
+    const tags = value.tags
+      .split(',')
+      .map((item) => item.trim())
+      .filter(Boolean);
+    if (tags.length > 100 || tags.some((item) => item.length > 100)) {
+      this.problem.set({
+        status: 422,
+        message: 'Use até 100 tags com no máximo 100 caracteres cada.',
+        fields: {},
+      });
+      return;
+    }
+    const input: RecipeInput = {
+      title: value.title.trim(),
+      description: value.description.trim(),
+      cooking_time_seconds: Math.round(value.minutes * 60),
+      category: value.category as RecipeInput['category'],
+      meal_type: value.meal_type as RecipeInput['meal_type'],
+      yields: String(value.yields),
+      cost: value.cost,
+      complexity: value.complexity,
+      youtube_video_url: value.youtube_video_url.trim() || null,
+      notes: value.notes.trim() || null,
+    };
+    this.busy.set(true);
+    this.problem.set(null);
+    this.completed.set([]);
+    try {
+      const id = this.id();
+      const recipe = id ? await this.api.update(id, input) : await this.api.create(input);
+      this.id.set(recipe.id);
+      this.completed.set(['informações']);
+      await this.api.ingredients(recipe.id, value.ingredients);
+      this.completed.update((steps) => [...steps, 'ingredientes']);
+      await this.api.instructions(recipe.id, value.instructions);
+      this.completed.update((steps) => [...steps, 'preparo']);
+      await this.api.tags(recipe.id, tags);
+      this.completed.update((steps) => [...steps, 'tags']);
+      this.form.markAsPristine();
+      this.busy.set(false);
+      await this.router.navigate(['/recipes', recipe.id]);
+    } catch (error) {
+      this.problem.set(toApiProblem(error));
+      this.form.markAsDirty();
+    } finally {
+      this.busy.set(false);
+    }
+  }
+}
