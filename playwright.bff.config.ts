@@ -1,0 +1,22 @@
+import { defineConfig, devices } from '@playwright/test';
+
+// Only the isolated local candidate. Never run mutation journeys against a published API.
+export default defineConfig({
+  testDir: './tests/e2e',
+  testMatch: ['**/session.spec.ts', '**/content.spec.ts'],
+  grep: /cadastro, recarga|descoberta pública|publicação recupera|receita própria/,
+  workers: 1,
+  retries: 0,
+  timeout: 120000,
+  expect: { timeout: 25000 },
+  reporter: [['list'], ['html', { outputFolder: 'playwright-report/bff', open: 'never' }]],
+  outputDir: 'test-results/bff',
+  use: { baseURL: 'http://localhost:4200', trace: 'off' },
+  projects: [{ name: 'chromium-bff-local', use: { ...devices['Desktop Chrome'] } }],
+  webServer: {
+    command: 'npm start',
+    url: 'http://localhost:4200',
+    reuseExistingServer: false,
+    timeout: 120000,
+  },
+});
