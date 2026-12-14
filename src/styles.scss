@@ -1,0 +1,151 @@
+@use '@angular/cdk' as cdk;
+@font-face {
+  font-family: 'Manrope';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 800;
+  src: url('../node_modules/@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2')
+    format('woff2');
+}
+@font-face {
+  font-family: 'Lora';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400 700;
+  src: url('../node_modules/@fontsource-variable/lora/files/lora-latin-wght-normal.woff2') format('woff2');
+}
+@include cdk.a11y-visually-hidden();
+:root {
+  --background: #fff8f2;
+  --surface: #fff;
+  --brand: #eba08c;
+  --brand-tint: #fff0e9;
+  --action: #a84935;
+  --text: #2f2926;
+  --text-muted: #6b605a;
+  --border: #e5d7cd;
+  --danger: #9f3025;
+  --radius: 0.65rem;
+  --font-ui: 'Manrope', system-ui, sans-serif;
+  --font-editorial: 'Lora', Georgia, serif;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--background);
+  color: var(--text);
+  font: 1rem/1.6 var(--font-ui);
+}
+a {
+  color: var(--action);
+  text-underline-offset: 0.2em;
+}
+button,
+input {
+  font: inherit;
+}
+button,
+a,
+input {
+  touch-action: manipulation;
+}
+:focus-visible {
+  outline: 3px solid var(--action);
+  outline-offset: 4px;
+}
+input {
+  width: 100%;
+  min-height: 48px;
+  border: 1px solid #998981;
+  border-radius: var(--radius);
+  padding: 0.65rem 0.85rem;
+  color: var(--text);
+  background: var(--surface);
+}
+input[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+form {
+  display: grid;
+  gap: 1.25rem;
+  margin-top: 1.5rem;
+}
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 48px;
+  padding: 0.7rem 1.25rem;
+  background: var(--action);
+  color: white;
+  border: 1px solid var(--action);
+  border-radius: var(--radius);
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: none;
+}
+.button.secondary {
+  background: var(--surface);
+  color: var(--action);
+}
+.button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+.button:hover:not(:disabled) {
+  filter: brightness(0.95);
+}
+.eyebrow {
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: var(--action);
+}
+.form-footer {
+  text-align: center;
+  font-size: 0.9rem;
+  margin-top: 1.5rem;
+}
+.skip-link {
+  position: absolute;
+  top: -100px;
+  padding: 1rem;
+  background: white;
+  z-index: 10;
+}
+.skip-link:focus {
+  top: 0;
+}
+nat-notice {
+  display: block;
+  margin: 1rem 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  router-outlet + * {
+    display: block;
+    animation: page-enter 150ms ease-out;
+  }
+  .button {
+    transition: filter 120ms ease-out;
+  }
+}
+@keyframes page-enter {
+  from {
+    opacity: 0.6;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    scroll-behavior: auto !important;
+    animation: none !important;
+    transition: none !important;
+  }
+}
