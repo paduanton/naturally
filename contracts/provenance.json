@@ -1,0 +1,29 @@
+{
+  "candidate": ".cache/modernization-to-aks-20261117/entrega-final/bloco-final/review",
+  "sourceKind": "local-review-candidate",
+  "files": [
+    {
+      "file": "community-reads.openapi.json",
+      "sha256": "ecee9621e20020d2a53e7b035b2d9f8ac4485c057fa1b27de6e4a9a786a1acdd",
+      "source": "runtime/resources/contracts/community-reads.openapi.json"
+    },
+    {
+      "file": "identity.openapi.json",
+      "sha256": "7810731abe807ed012b42bc222b702af97b4b9ba25bd2a020230d2150e800dd8",
+      "source": "runtime/resources/contracts/identity.openapi.json"
+    },
+    {
+      "file": "media.openapi.json",
+      "sha256": "07d24a445ba33ea05c5be646cc8e2ae0ab137e9b5e4ca418756b2b4d15fbad86",
+      "source": "runtime/resources/contracts/media.openapi.json"
+    },
+    {
+      "file": "recipes.openapi.json",
+      "sha256": "064e906e505d75cf712097febbe6486b19b1b893a79a25670a82cb7bb7b7d553",
+      "source": "runtime/resources/contracts/recipes.openapi.json"
+    }
+  ],
+  "published": false,
+  "capturedOn": "2026-12-09",
+  "backendHead": "4fec62a9808db77964d30395e6bf025ea245c8da"
+}
