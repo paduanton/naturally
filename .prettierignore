@@ -1,0 +1,5 @@
+src/app/generated
+node_modules
+tools/contracts/node_modules
+contracts
+package-lock.json
