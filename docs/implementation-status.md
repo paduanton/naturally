@@ -1,8 +1,10 @@
 # Naturally — estado da modernização
 
-Atualizado em **14/12/2026, America/Sao_Paulo**. A modernização da `master`
-parte de `b7505114dec0d67bdc6393dfafb0d28ebce082be` e termina com este registro
-em C37. O plano aprovado permanece local em `PLANO-DESENVOLVIMENTO.md`,
+Atualizado em **15/12/2026, America/Sao_Paulo**. C40 acrescenta dois testes de
+sessão à revisão `d5d5023214bb92061c283f32a816fe63bbc08f37` (C39), confirmada
+na `master` remota antes deste lote. A modernização parte de
+`b7505114dec0d67bdc6393dfafb0d28ebce082be`.
+O plano aprovado permanece local em `PLANO-DESENVOLVIMENTO.md`,
 ignorado por `.git/info/exclude`. A cópia local do legado está em
 `.cache/migration/legacy-head-b750511.zip` com 137 arquivos verificados por SHA-256.
 
@@ -20,6 +22,36 @@ ignorado por `.git/info/exclude`. A cópia local do legado está em
 - Container sem root, workflows de qualidade e entrega, Helm e Bicep preparados.
   O envio dos commits ao GitHub dispara apenas o workflow de qualidade.
   Provisionamento, publicação de imagem e deploy permanecem separados.
+
+## Resultado no GitHub
+
+| Revisão | Resultado do workflow Frontend quality |
+|---|---|
+| [C37 · ecefc1d](https://github.com/paduanton/naturally/actions/runs/49291963513) | A ação de instalação do Helm falhou porque o arquivo de entrada estava ausente. |
+| [C38 · 3eaa219](https://github.com/paduanton/naturally/actions/runs/49300945789) | A correção da referência de `azure/setup-helm` em `quality.yml` e `deploy.yml` manteve o Helm 4.3.3. O Trivy bloqueou a imagem por 28 alertas altos e 5 críticos. |
+| [C39 · d5d5023](https://github.com/paduanton/naturally/actions/runs/49302405218) | A atualização do `Dockerfile` para Alpine 3.24.4 e Nginx 1.30.9 passou em `infrastructure`, `verify` e `visual`. A imagem passou no teste sem root e teve zero alertas altos ou críticos na varredura. |
+
+Em C39, o CI confirmou 312 testes unitários, 20 testes HTTP do mock, 11 jornadas
+com mock, 51 arquivos elegíveis na cobertura, 27 componentes e diretivas no catálogo
+e 43 stories renderizadas. Os testes com o BFF isolado estão registrados à parte.
+O workflow de qualidade não publicou a imagem nem fez deploy.
+
+## Verificação complementar de 15/12
+
+No backend consultado em modo de leitura, o HEAD local `f24d8fb` ainda contém
+apenas Identity entre os quatro contratos. A árvore de trabalho é distinta.
+Os quatro snapshots continuam idênticos ao candidato registrado no manifesto,
+e `node tools/contracts.mjs` verificou os hashes e tipos. O HEAD segue sem as
+consultas de diretório e perfil público do candidato.
+
+O contrato Identity de `f24d8fb` documenta 429 com `Retry-After` e 503 em
+`GET /api/v1/auth/csrf-cookie`. No backend, consultar `LimitGuestSessionCreation.php`,
+`FailClosedThrottle.php` e `ProblemDetailsRenderer.php`. As duas respostas foram
+simuladas pelo Playwright em `tests/e2e/session.spec.ts`, sem trocar os snapshots.
+Em login e cadastro, o botão respeitou o intervalo de 30 segundos e nenhuma
+escrita foi enviada após as falhas. Em C39 com os testes adicionais locais,
+`npm run test:e2e` passou em 13/13 jornadas no Chromium com mock. Ver
+`.cache/identity-head-e2e.log`. O teste não exercitou o limitador real de `f24d8fb`.
 
 ## Evidências locais
 
@@ -39,7 +71,7 @@ A validação do candidato e os passos para reproduzi-la estão em
 | `npm run test:visual` | 2/2 testes no Chromium Windows, quatro imagens comparadas em login e descoberta a 390 e 1440 px. Ver `visual-strict.log` |
 | `npm run test:e2e:bff` | 4/4 jornadas no candidato isolado em 11/12. Um 503 foi injetado para testar retomada. Ver `bff-recheck.log` |
 | `npm run test:e2e:bff -- tests/e2e/session.spec.ts` | 1/1 em 14/12 após ampliar o teste para perda do cookie durante o uso. Ver `bff-expiry.log`. Os quatro serviços foram novamente parados, preservando volumes |
-| Docker, Helm 4.3.3, Bicep 0.49.2 | Build e smoke local do container, lint e renderização do chart, compilação Bicep. Sem execução remota dos workflows |
+| Docker, Helm 4.3.3, Bicep 0.49.2 | Build e teste local do container, lint e renderização do chart, compilação Bicep. O CI de C39 confirmou esses passos. |
 | `npm audit --audit-level=moderate` na raiz e em `tools/contracts` | Zero vulnerabilidades reportadas em 14/12. Ver `audit-current.log` e `audit-contracts-current.log` |
 | Gitleaks com saída censurada | Nenhum achado na cópia dos arquivos atuais selecionados por `git ls-files -co --exclude-standard`. Um JWT no histórico legado. Ver [segurança](security.md) |
 
@@ -57,13 +89,13 @@ A instalação em Docker ainda emite avisos de depreciação para
 como pares, com animações opcionais. A SPA usa `bootstrapApplication` de
 `@angular/platform-browser`. Revisar essas dependências ao atualizar o adaptador.
 
-## Sequência aprovada de 37 commits
+## Lotes originais de C01 a C37
 
 Mapa de 14/12/2026 sobre `b750511`. São 342 caminhos únicos, com 194 arquivos
 novos, 12 modificados e 136 removidos. Cada caminho pertence a um único lote.
 Os identificadores C01 a C37 seguem a ordem cronológica a partir de `e306693`.
 Para obter os hashes e os caminhos de cada revisão, execute
-`git log --reverse --no-renames --name-status --oneline b750511..HEAD` no fechamento de C37.
+`git log --reverse --no-renames --name-status --oneline b750511..ecefc1d`.
 
 C02 a C19 preparam os módulos em paralelo ao cliente anterior. C20 ativa as
 dependências, o bootstrap e as rotas em conjunto. O build e a tipagem desse
@@ -115,13 +147,15 @@ revisões intermediárias não tiveram uma compilação independente.
 
 Para a revisão local, os mapas em `.cache/revisao-commits/` listam todos os
 caminhos nos dois sentidos. São artefatos ignorados, fora dos lotes. O arquivo
-`docs/implementation-status.md` pertence a C37.
+`docs/implementation-status.md` entrou em C37. O mapa consolidado
+`commits-C01-C39.csv` inclui as duas correções posteriores e seus hashes.
+São 345 alterações em 342 arquivos distintos.
 
 ## Próximos passos e autorizações
 
-1. Os 37 commits e o push para `origin/master` foram autorizados em 14/12/2026.
-   Confirmar o SHA no remoto e conferir o resultado de Frontend quality para C37.
-   A autorização não inclui publicação de imagens, provisionamento ou deploy.
+1. O commit e o envio de C40 foram autorizados. Conferir o resultado de
+   `Frontend quality` para o SHA de C40, incluindo as 13 jornadas com mock.
+   Publicação de imagens, provisionamento e deploy exigem autorização própria.
 2. Confirmar a situação do JWT legado com o proprietário. Manter o histórico intacto.
 3. Conferir os contratos implantados, em especial as operações de comunidade.
    Revalidar sessões, uploads e PDF em homologação autorizada com fila ativa.
