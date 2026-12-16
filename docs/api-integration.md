@@ -1,5 +1,64 @@
 # Integração e procedência dos contratos
 
+## Verificação de e-mail e recuperação
+
+A tela `/auth/email-verification` usa a sessão carregada na inicialização. Em Minha conta
+ou Perfil, uma conta ainda pendente pode abrir a tela, solicitar o reenvio ou consultar
+novamente `GET /api/v1/auth/me`. Apenas `data.email_verified` comprova a confirmação
+para a conta da sessão. O reenvio usa `POST /api/v1/auth/email/verification-notification`
+com sessão, CSRF e corpo `{}`. O retorno 202 aceita a solicitação. A entrega é assíncrona.
+O usuário precisa reenviar explicitamente depois de uma falha ou de um limite 429.
+
+O link assinado continua indo para o BFF. O candidato devolve 204 sem tela.
+A entrada `/auth/login?intent=email-verification` seleciona um destino interno fixo.
+Depois do login, se ainda estiver pendente, a pessoa deve abrir novamente o link
+da mensagem no navegador autenticado. Não há armazenamento nem reapresentação da prova.
+Os avisos opcionais `invalid` e `account-mismatch` são propostas de interface.
+Nenhum valor de `result` autentica ou altera o e-mail. Confirmar nomes, comportamento
+de redirecionamento e retomada com a equipe do BFF antes de considerar o fluxo automático.
+
+Recuperação e restauração consomem os fragmentos em memória e limpam o histórico.
+O formulário confirma apenas a aceitação do pedido. Uma conclusão bem-sucedida
+orienta novo login. O fluxo OAuth continua dependente dos aplicativos registrados
+e da decisão do BFF sobre o retorno de erros de callback.
+
+Ao editar o perfil ou concluir uma confirmação ou vínculo social, consulte novamente
+`/auth/me` mantendo o formulário montado durante a leitura. No popup de segurança,
+compare a identidade inicial e a devolvida pelo servidor antes de anunciar conclusão.
+Uma sessão ausente ou diferente invalida essa confirmação. Mudanças sensíveis de
+e-mail e senha continuam a invalidar o estado anterior e podem exigir novo login.
+
+Em `npm run dev:mock`, somente o proxy de simulação também encaminha a caixa
+`/__mock/identity/mailbox` da sessão sintética. Os testes interceptam as navegações
+dos provedores antes de sair do navegador. O link simulado de comprovação usa
+`/auth/social/verify-email` com prova no fragmento, conforme
+`NativeMailboxVerificationDelivery.php`. Evite copiar URLs de prova para logs,
+capturas ou relatórios. O proxy do candidato e a imagem de produção não oferecem
+esse recurso.
+
+## Inventário verificável
+
+- `contracts/frontend-operations.json` associa as 86 operações de negócio do candidato
+  aos métodos públicos dos clientes, às duas navegações e às quatro alternativas.
+  A listagem original veio de `php artisan route:list --json --no-ansi` na cópia
+  isolada. HEAD e OPTIONS automáticos e rotas operacionais ficam fora da matriz.
+  O detalhe fornece ingredientes, instruções e tags. A interface usa o PDF em fila.
+- `npm run contracts:check` confere hashes, tipos e o inventário com a API pública
+  dos clientes TypeScript. As 13 operações ainda sem OpenAPI estão explícitas em
+  `tools/operations.mjs`. Remova cada exceção quando houver contrato oficial.
+  A análise estática verifica nomes e conjuntos, sem inferir execução do método.
+- Para comparar uma exportação confiável do Laravel, use
+  `npm run contracts:routes -- caminho/para/routes.json`. Revise o delta por verbo
+  e caminho antes de atualizar arquivos. O comando não substitui snapshots.
+- Após uma suíte Playwright, execute `npm run contracts:observed -- test-results/bff`
+  ou indique `test-results/mock` ou `test-results/browsers`. Os arquivos
+  `operations.json` dos testes aprovados contêm só o alvo e operações parametrizadas
+  que responderam 2xx. O observador rejeita rotas de API sem correspondência única.
+  Dados de conta, URLs concretas, cookies, corpos, fragmentos e assinaturas ficam fora.
+  Uma resposta 2xx não comprova todas as permissões e cenários do endpoint.
+  A falha de escrita 503 injetada pelo Playwright é seguida de nova ação explícita.
+  Os testes de autenticação externa interceptam a saída e usam provedores simulados.
+
 Fonte: candidato local `naturally-server/.cache/modernization-to-aks-20261117/entrega-final/bloco-final/review`.
 Manifesto verificável: `contracts/provenance.json`. Os quatro arquivos consultados
 são Identity, Recipes, Media e Community Reads. O HEAD registrado no manifesto não

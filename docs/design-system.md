@@ -35,6 +35,21 @@ Documentar inputs/outputs, propósito, exemplo mínimo, variações, estados per
 tokens, teclado, foco, responsividade e limitações. Páginas usam adaptadores sintéticos
 nas stories; componentes de UI não passam a depender da API para demonstrar estados.
 
+### Padrões de interação
+
+| Entrada no Storybook | Uso e comportamento |
+|---|---|
+| `Shared/Molecules/Outcome` | Informe `title` e `description`. Use `kind="mail"` para solicitação aceita, `success` para resultado confirmado e `info` para orientação. Deixe as ações fora da região de status. Erros que pedem correção continuam em `Notice` ou junto ao campo. |
+| `Identity/Pages/EmailVerification` | Confira visitante, pendência, confirmação e indisponibilidade. O endereço pertence apenas à sessão ativa. O reenvio fica indisponível durante a requisição e o intervalo de espera devolvido pelo BFF. |
+| `Recipes/Organisms/Preparation` | O detalhe e a prévia usam o mesmo componente com `recipe`. Espaço ou toque marca cada item. A leitura ampliada muda o layout. O progresso local é descartado ao trocar a receita. |
+| `Media/Organisms/ImageGallery` | Confira galeria vazia, capa e edição. Descreva a imagem pelo conteúdo. A prévia local dura até cancelar, salvar ou sair. Escape fecha a ampliação e a remoção requer confirmação explícita. |
+
+O editor anuncia a posição ao mover um ingrediente ou passo pelo teclado. A prévia
+usa um diálogo e não grava dados. Na descoberta, cada filtro ativo pode ser removido
+sem limpar os demais. Em coleções, preserve a ordem dos cards mesmo quando a leitura
+dos detalhes termina fora de ordem. Comentários e avaliações têm paginação e falhas
+independentes.
+
 Checklist: teclado e leitor de tela, erro persistente próximo ao campo, texto longo,
 imagem ausente, 320 px de viewport, zoom de 200%, movimento reduzido e contraste de cada
 estado. A ausência de erro automatizado não comprova acessibilidade completa.
@@ -53,6 +68,8 @@ de produção contém apenas a aplicação e seus recursos públicos.
 classes Angular. Depois de `npm run build-storybook`, `npm run test:stories`
 abre cada exemplo compilado no Chromium. A suíte `npm run test:e2e` também avalia
 fluxos públicos com axe, teclado e movimento reduzido em 390 e 1440 px.
+Execute também `npm run test:browsers` para repetir o subconjunto de acessibilidade,
+receitas e verificação em Firefox e WebKit com mock.
 
 Para regressão visual, `npm run test:visual` compara as páginas públicas de login
 e descoberta com as referências de `tests/visual/baselines/win32`. O job usa

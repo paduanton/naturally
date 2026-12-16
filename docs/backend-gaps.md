@@ -10,7 +10,7 @@ Registro somente documental. Nenhuma proposta autoriza alteração unilateral no
 | P1 | `docs/identity.md` versus `OAuthController.php` e `BrowserOAuthTest` | Atualizar documentação social que ainda descreve funcionalidades presentes como pendentes |
 | P1 | Erros do `OAuthController` retornam JSON | Propor retorno de erro para rota fixa de UI com código seguro; frontend mantém cancelamento/timeout e alternativa na aba |
 | P1 | Contrato `/auth/me` sem projeção completa de capacidades | Propor capabilities de métodos/senha, sem inferência de autorização no frontend |
-| P1 | Verificação de e-mail termina em resposta sem tela | Propor retorno seguro para confirmação visual e reconsulta de sessão |
+| P1 | Identity `Http/routes.php`, `VerifyEmail`, `BrowserEmailVerificationTest` e GET assinado via Mailpit em 15/12 | O 204 mantém o usuário sem tela. Propor retorno de navegação para `/auth/email-verification`, com caminho fixo na mesma origem, sem assinatura ou dados da conta. Preservar validação de sessão e assinatura no servidor. Até lá, o usuário retorna manualmente e a tela consulta `/auth/me`. |
 | P1 | `RecipeResource.php`, testes Directory/DetailGraph | Miniatura e estado pessoal de interação não vêm na listagem; propor projeções apropriadas ou consulta em lote |
 | P1 | Recipes cria metadados e coleções em operações separadas | Expor falha parcial na UI; propor criação agregada/transacional e rascunho como evolução separada |
 | P2 | `QueuedRecipePdfTest::testExplicitRecoveryIsBoundedToFailedCurrentExport` | Retry é CLI operacional; não apresentar reprocessamento público fictício |

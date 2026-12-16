@@ -1,5 +1,52 @@
 # Naturally — estado da modernização
 
+## Etapa 8 · integração local em 15/12/2026 (America/Sao_Paulo)
+
+Base dos lotes C41–C52 em `master`, commit `51d1727`. Commit e push aprovados em 16/12/2026.
+O plano permanece fora do Git. Backend consultado em modo de leitura em `ee04f9b`.
+O ambiente de testes usa a cópia isolada do candidato de `contracts/provenance.json`.
+O último commit observado no servidor altera CI. A confirmação de e-mail consultada
+ainda devolve 204 e a documentação do retorno futuro ainda não está na árvore local.
+
+Implementados consulta de verificação, reenvio, retomada de navegação após login,
+feedback de recuperação e restauração, preparo com checklist, prévia do editor,
+reordenação, filtros removíveis, consulta independente de comentários e avaliações,
+galerias editáveis e recuperação parcial das coleções. A matriz de operações e as
+instruções de validação ficam em [integração](api-integration.md).
+
+O perfil mantém o feedback durante a reconsulta dos dados. A troca de conta impede
+que resultados atrasados sejam exibidos à nova pessoa. O popup de confirmação
+e vínculo revalida a conta ativa. Cadastro social e PDF respeitam o limite de
+tentativas com retomada manual.
+
+### Evidências da árvore local sobre C40
+
+| Verificação | Resultado local |
+|---|---|
+| `npm run contracts:check` e `npm run contracts:routes -- .cache/api-map/routes.json` | 4 snapshots, 86 operações do candidato, 73 em OpenAPI e 13 provisórias. |
+| `npm run test:e2e:bff` | 10/10 no Chromium, 69 chamadas diretas e a confirmação de e-mail com 204. A abertura posterior da tela Angular foi explícita. Serviços de teste parados, volumes preservados. |
+| `npm run test:e2e` | 19/19 no Chromium com mock. 44 operações diretas, incluindo as 11 de conta social e primeira senha sem sucesso observado no BFF. |
+| `npm run test:browsers` | 16/16 no subconjunto com mock em Firefox e WebKit, incluindo teclado e axe em 390 e 1440 px. |
+| `npm run test:visual` | 2/2 no Windows, quatro comparações. A referência móvel do login foi atualizada para o novo link de destaques no rodapé. |
+| `npm run test:coverage` | 341/341 testes em 23 arquivos. Linhas 99,41%, instruções 98,77%, funções 99,51%, ramificações 97,10%. Meta de 90% aprovada globalmente e em todos os 55 arquivos elegíveis. |
+| `npm run test:mock` | 20/20 testes HTTP locais. |
+| `npm run catalog:check`, `npm run build-storybook` e `npm run test:stories` | Catálogo com 30/30 componentes e diretivas. 54/54 stories renderizadas. |
+| `npm run lint`, `npm run typecheck`, `npm run format:check` e `npm run build` | Aprovados localmente com Node 26.15.0. |
+
+Consulte [validação do candidato](bff-validation.md) para reprodução e limites.
+Os logs em `.cache/` e os relatórios do Playwright são locais. A união das
+observações cobre as 80 chamadas diretas. OAuth com Google, Facebook e X foi
+simulado. O callback, o redirecionamento de e-mail, os contratos publicados e
+o workflow remoto deste lote continuam sem aceite em ambiente externo.
+
+Conferir o workflow `Frontend quality` do SHA final dos lotes C41–C52.
+O mapa de revisão fica em
+`.cache/revisao-commits/proposta-C41-C52.csv`. Quando houver a nova revisão do BFF,
+comparar contratos e rotas, revisar o retorno do link assinado e repetir a jornada
+de e-mail por navegação real antes de atualizar as evidências.
+
+## Histórico até C40
+
 Atualizado em **15/12/2026, America/Sao_Paulo**. C40 acrescenta dois testes de
 sessão à revisão `d5d5023214bb92061c283f32a816fe63bbc08f37` (C39), confirmada
 na `master` remota antes deste lote. A modernização parte de
@@ -53,7 +100,7 @@ escrita foi enviada após as falhas. Em C39 com os testes adicionais locais,
 `npm run test:e2e` passou em 13/13 jornadas no Chromium com mock. Ver
 `.cache/identity-head-e2e.log`. O teste não exercitou o limitador real de `f24d8fb`.
 
-## Evidências locais
+## Evidências locais anteriores a este lote
 
 Os resultados se referem à árvore integrada da modernização. Logs locais em `.cache/`.
 A validação do candidato e os passos para reproduzi-la estão em
@@ -153,8 +200,7 @@ São 345 alterações em 342 arquivos distintos.
 
 ## Próximos passos e autorizações
 
-1. O commit e o envio de C40 foram autorizados. Conferir o resultado de
-   `Frontend quality` para o SHA de C40, incluindo as 13 jornadas com mock.
+1. A autorização de 16/12 cobre os commits C41–C52 e o envio a `origin/master`.
    Publicação de imagens, provisionamento e deploy exigem autorização própria.
 2. Confirmar a situação do JWT legado com o proprietário. Manter o histórico intacto.
 3. Conferir os contratos implantados, em especial as operações de comunidade.
