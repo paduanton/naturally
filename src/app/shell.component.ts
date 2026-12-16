@@ -5,22 +5,29 @@ import { SessionStore } from './features/identity/application/session-store';
   selector: 'nat-root',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterLink, RouterLinkActive, RouterOutlet],
-  template: `<a class="skip-link" href="#main">Pular para o conteúdo</a>
+  template: `<a class="skip-link" tabindex="0" href="#main">Pular para o conteúdo</a>
     <header>
-      <a class="brand" routerLink="/recipes" aria-label="Naturally, início"
+      <a class="brand" tabindex="0" routerLink="/recipes" aria-label="Naturally, início"
         ><img src="/brand/symbol.svg" alt="" width="36" height="36" />naturally<span aria-hidden="true"
           >.</span
         ></a
       >
       <nav aria-label="Principal">
-        <a routerLink="/recipes" routerLinkActive="active" ariaCurrentWhenActive="page">Receitas</a>
-        <a routerLink="/people" routerLinkActive="active" ariaCurrentWhenActive="page">Comunidade</a>
+        <a tabindex="0" routerLink="/recipes" routerLinkActive="active" ariaCurrentWhenActive="page"
+          >Receitas</a
+        >
+        <a tabindex="0" routerLink="/people" routerLinkActive="active" ariaCurrentWhenActive="page"
+          >Comunidade</a
+        >
         @if (session.account()) {
-          <a routerLink="/favorites" routerLinkActive="active" ariaCurrentWhenActive="page">Favoritos</a>
-          <a routerLink="/recipes/new">Compartilhar receita</a>
+          <a tabindex="0" routerLink="/favorites" routerLinkActive="active" ariaCurrentWhenActive="page"
+            >Favoritos</a
+          >
+          <a tabindex="0" routerLink="/recipes/new">Compartilhar receita</a>
         }
         <a
           [routerLink]="session.account() ? '/account' : '/auth/login'"
+          tabindex="0"
           routerLinkActive="active"
           ariaCurrentWhenActive="page"
           >{{ session.account() ? 'Minha conta' : 'Entrar' }}</a
@@ -38,6 +45,7 @@ import { SessionStore } from './features/identity/application/session-store';
     </main>
     <footer>
       <p>Feito para compartilhar à mesa.</p>
+      <a routerLink="/rankings/likes">Receitas em destaque</a> ·
       <a routerLink="/reports">Fale conosco</a>
     </footer>`,
   styles: `
