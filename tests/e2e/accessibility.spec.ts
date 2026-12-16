@@ -1,11 +1,20 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './operations';
 import type axe from 'axe-core';
 
 for (const width of [390, 1440]) {
   test(`public journeys are accessible and fit a ${width}px viewport`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 900 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    for (const path of ['/recipes', '/auth/login', '/auth/register', '/reports', '/not-found']) {
+    for (const path of [
+      '/recipes',
+      '/auth/login',
+      '/auth/register',
+      '/auth/email-verification',
+      '/auth/reset-password',
+      '/auth/restore-account',
+      '/reports',
+      '/not-found',
+    ]) {
       await page.goto(path);
       await expect(page.locator('main h1')).toBeVisible();
       await page.evaluate(() => document.fonts.ready);

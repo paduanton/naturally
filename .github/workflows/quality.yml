@@ -51,9 +51,12 @@ jobs:
       - run: npm run catalog:check
       - run: npm run build
       - run: npm run build-storybook
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install --with-deps chromium firefox webkit
       - run: npm run test:stories
       - run: npm run test:e2e
+      - run: npm run contracts:observed
+      - run: npm run test:browsers
+      - run: npm run contracts:observed -- test-results/browsers
       - run: npm audit --audit-level=moderate
       - run: npm audit --prefix tools/contracts --audit-level=moderate
       - name: Prevent accidental environment files in tracked source
