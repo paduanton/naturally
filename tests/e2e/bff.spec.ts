@@ -1,4 +1,5 @@
 import { expect, test, type Page } from './operations';
+import { mailLink } from './mailpit';
 import { randomUUID, randomInt } from 'node:crypto';
 
 const origin = 'http://localhost:4200';
@@ -51,35 +52,6 @@ async function confirm(page: Page, password: string) {
   await expect(page.getByText(/Identidade confirmada/)).toBeVisible();
 }
 
-// Read only mail addressed to this synthetic account. Do not persist links or
-// include proofs, request bodies, cookie values or full URLs in assertions.
-async function mailLink(email: string, path: string) {
-  const mailpit = 'http://127.0.0.1:8025/api/v1';
-  let href = '';
-  await expect
-    .poll(
-      async () => {
-        const search = await fetch(mailpit + '/search?query=' + encodeURIComponent('to:' + email));
-        const { messages } = await search.json();
-        for (const message of messages) {
-          if (!message.To.some((to: { Address: string }) => to.Address === email)) continue;
-          const { HTML } = await (await fetch(mailpit + '/message/' + message.ID)).json();
-          for (const match of HTML.matchAll(/href="([^"]+)"/g)) {
-            const url = URL.parse(match[1].replaceAll('&amp;', '&'));
-            if (url?.origin === origin && url.pathname.startsWith(path)) {
-              href = url.href;
-              return true;
-            }
-          }
-        }
-        return false;
-      },
-      { timeout: 30000, message: 'Aguardando mensagem para a conta de teste no Mailpit' },
-    )
-    .toBe(true);
-  return href;
-}
-
 test('BFF isolado · perfil, telefones e revogação entre navegadores', async ({ page, browser, observe }) => {
   const { username, password } = await register(page);
   await page.goto('/settings/profile');
@@ -121,15 +93,30 @@ test('BFF isolado · perfil, telefones e revogação entre navegadores', async (
 
 test('BFF isolado · link assinado, consulta de e-mail e recuperação pelo Mailpit', async ({ page }) => {
   const { username, email } = await register(page);
+  const welcome = await mailLink(email, '/auth/login');
+  expect(welcome === origin + '/auth/login').toBe(true);
+  const verification = await mailLink(email, '/api/v1/auth/email/verify/');
   await page.goto('/settings/profile');
   await write(page, 'Reenviar confirmação', 'POST', /\/auth\/email\/verification-notification$/);
-  const verification = await mailLink(email, '/api/v1/auth/email/verify/');
-  const status = await page.evaluate(
-    async (url) => (await fetch(url, { redirect: 'manual' })).status,
-    verification,
-  );
-  expect(status).toBe(204);
-  await page.goto('/auth/email-verification');
+  await page.getByRole('link', { name: 'acompanhe a confirmação' }).click();
+  await expect(page.getByText('Confira seu e-mail')).toBeVisible();
+  const mailTab = await page.context().newPage();
+  try {
+    const signed = mailTab.waitForResponse((r) =>
+      new URL(r.url()).pathname.startsWith('/api/v1/auth/email/verify/'),
+    );
+    await mailTab.evaluate((link) => location.assign(link), verification);
+    const response = await signed;
+    expect(response.request().isNavigationRequest()).toBe(true);
+    expect(response.status()).toBe(204);
+  } finally {
+    await mailTab.close();
+  }
+  // Chromium headless keeps both pages focused, even after bringToFront().
+  // Simulate only the window event. The navigation and both HTTP reads use the BFF.
+  const refreshed = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/auth/me');
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  expect((await refreshed).status()).toBe(200);
   await expect(page.getByText('E-mail confirmado', { exact: true })).toBeVisible();
   await page.getByRole('main').getByRole('link', { name: 'Minha conta' }).click();
   await expect(page.getByText('Verificado', { exact: true })).toBeVisible();

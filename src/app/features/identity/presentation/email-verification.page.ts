@@ -14,6 +14,7 @@ import { OutcomeComponent } from '../../../shared/ui/molecules/outcome.component
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterLink, ButtonDirective, AuthLayoutComponent, OutcomeComponent, NoticeComponent],
   providers: [RetryGate],
+  host: { '(window:focus)': 'onReturn()' },
   template: `<nat-auth-layout heading="Confirmar e‑mail">
     @let session = state();
     @switch (session.status) {
@@ -56,7 +57,7 @@ import { OutcomeComponent } from '../../../shared/ui/molecules/outcome.component
             [description]="
               hint === 'invalid'
                 ? 'Solicite um novo link e abra a mensagem mais recente.'
-                : 'Abra o link recebido neste navegador, com sua conta conectada. Volte aqui para consultar o resultado.'
+                : 'Abra o link de confirmação neste navegador, com sua conta conectada. Ao voltar a esta aba, consultaremos sua conta novamente.'
             "
           />
           <p class="email">{{ session.account.email }}</p>
@@ -99,13 +100,30 @@ export class EmailVerificationPage {
   private readonly current = computed(() => (this.result()?.owner === this.state() ? this.result() : null));
   readonly feedback = computed(() => this.current()?.text ?? '');
   readonly problem = computed(() => this.current()?.error);
+  onReturn(): void {
+    const state = this.state();
+    if (state.status === 'authenticated' && !state.account.email_verified && !this.gate.blocked()) {
+      void this.check();
+    }
+  }
   async check() {
     if (this.busy()) return;
     this.busy.set(true);
     this.result.set(null);
     try {
+      const previous = this.state();
       const owner = await this.session.restore();
-      this.result.set({ owner, text: 'A confirmação ainda está pendente. Confira também a pasta de spam.' });
+      if (
+        previous.status === 'authenticated' &&
+        owner.status === 'authenticated' &&
+        owner.account.id === previous.account.id &&
+        !owner.account.email_verified
+      ) {
+        this.result.set({
+          owner,
+          text: 'A confirmação ainda está pendente. Confira também a pasta de spam.',
+        });
+      }
     } finally {
       this.busy.set(false);
     }

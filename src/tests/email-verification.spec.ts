@@ -35,6 +35,30 @@ function render(result = 'success') {
   return { state, restore, resendVerification, f, view, page: f.componentInstance };
 }
 describe('verificação do e-mail da conta atual', () => {
+  it('reconsulta uma conta pendente ao voltar à janela sem repetir o envio', async () => {
+    const { f, state, restore, resendVerification, view } = render();
+    view();
+    window.dispatchEvent(new Event('focus'));
+    window.dispatchEvent(new Event('focus'));
+    await f.whenStable();
+    expect(restore).toHaveBeenCalledOnce();
+    state.set({ status: 'authenticated', account: { ...account, email_verified: true } });
+    window.dispatchEvent(new Event('focus'));
+    expect(view()).toContain('E-mail confirmado');
+    state.set({ status: 'guest' });
+    window.dispatchEvent(new Event('focus'));
+    expect(restore).toHaveBeenCalledOnce();
+    expect(resendVerification).not.toHaveBeenCalled();
+  });
+  it('não aplica resultado da aba anterior quando a conta muda', async () => {
+    const { state, restore, page } = render();
+    restore.mockImplementationOnce(async () => {
+      state.set({ status: 'authenticated', account: { ...account, id: account.id + 1 } });
+      return state();
+    });
+    await page.check();
+    expect(page.feedback()).toBe('');
+  });
   it('permite consultar, reenviar e recuperar indisponibilidade pelos botões da tela', async () => {
     const { view, f, state, resendVerification, restore } = render();
     const press = async (label: string) => {
@@ -91,12 +115,14 @@ describe('verificação do e-mail da conta atual', () => {
   it('bloqueia requisições concorrentes e respeita Retry-After sem repetir', async () => {
     vi.useFakeTimers();
     try {
-      const { view, resendVerification, page } = render();
+      const { view, resendVerification, restore, page } = render();
       resendVerification.mockRejectedValueOnce(
         new HttpErrorResponse({ status: 429, headers: new HttpHeaders({ 'Retry-After': '2' }) }),
       );
       await Promise.all([page.resend(), page.resend()]);
       expect(view()).toContain('Muitas tentativas');
+      page.onReturn();
+      expect(restore).not.toHaveBeenCalled();
       await page.resend();
       vi.advanceTimersByTime(2000);
       expect(resendVerification).toHaveBeenCalledOnce();
