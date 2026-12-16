@@ -3,6 +3,8 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ApiProblem, toApiProblem } from '../../../core/api-problem';
 import { ButtonDirective } from '../../../shared/ui/atoms/button.directive';
 import { NoticeComponent } from '../../../shared/ui/molecules/notice.component';
+import { OutcomeComponent } from '../../../shared/ui/molecules/outcome.component';
+import { RetryGate } from '../../../core/retry-gate';
 import { AuthLayoutComponent } from '../../../shared/ui/templates/auth-layout.component';
 import { IdentityAccountApi } from '../data-access/identity-account-api';
 import { consumeProofFragment, PendingRegistration } from '../domain/identity-contracts';
@@ -13,13 +15,28 @@ import { AccountFormComponent, IdentityField } from './account-form.component';
 @Component({
   selector: 'nat-social-completion-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, ButtonDirective, NoticeComponent, AuthLayoutComponent, AccountFormComponent],
+  providers: [RetryGate],
+  imports: [
+    RouterLink,
+    ButtonDirective,
+    NoticeComponent,
+    OutcomeComponent,
+    AuthLayoutComponent,
+    AccountFormComponent,
+  ],
   template: `<nat-auth-layout heading="Vamos concluir seu acesso">
     @if (busy()) {
       <p role="status">Consultando sua conta…</p>
     }
     @if (problem(); as error) {
-      <nat-notice [message]="error.message" [reference]="error.correlationId" />
+      @if (error.status === 401) {
+        <nat-outcome
+          title="Acesso não concluído"
+          description="A autorização pode ter sido cancelada ou expirado. Volte para entrar e inicie o acesso novamente."
+        />
+      } @else {
+        <nat-notice [message]="error.message" [reference]="error.correlationId" />
+      }
     }
     @if (message()) {
       <p role="status">{{ message() }}</p>
@@ -47,7 +64,7 @@ import { AccountFormComponent, IdentityField } from './account-form.component';
         <nat-account-form
           formId="social-mailbox"
           [fields]="emailFields"
-          [busy]="busy()"
+          [busy]="busy() || gate.blocked()"
           submitLabel="Enviar confirmação"
           (submitted)="sendEmail($event['email'])"
         />
@@ -60,6 +77,7 @@ import { AccountFormComponent, IdentityField } from './account-form.component';
   </nat-auth-layout>`,
 })
 export class SocialCompletionPage {
+  readonly gate = inject(RetryGate);
   private readonly api = inject(IdentityAccountApi);
   private readonly session = inject(SessionStore);
   private readonly browser = inject(SOCIAL_WINDOW);
@@ -124,8 +142,14 @@ export class SocialCompletionPage {
     });
   }
   async sendEmail(email: string): Promise<void> {
+    if (this.gate.blocked()) return;
     await this.run(async () => {
-      await this.api.requestMailbox(email);
+      try {
+        await this.api.requestMailbox(email);
+      } catch (error) {
+        this.gate.accept(toApiProblem(error));
+        throw error;
+      }
       this.message.set('Se o envio estiver disponível, você receberá as instruções por e-mail.');
     });
   }
@@ -139,6 +163,7 @@ export class SocialCompletionPage {
     if (this.busy()) return;
     this.busy.set(true);
     this.problem.set(null);
+    this.message.set('');
     try {
       await action();
     } catch (error) {

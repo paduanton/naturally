@@ -3,14 +3,16 @@ import { Router, RouterLink } from '@angular/router';
 import { ApiProblem, toApiProblem } from '../../../core/api-problem';
 import { ButtonDirective } from '../../../shared/ui/atoms/button.directive';
 import { NoticeComponent } from '../../../shared/ui/molecules/notice.component';
+import { RetryGate } from '../../../core/retry-gate';
 import { IdentityAccountApi } from '../data-access/identity-account-api';
-import { SessionStore } from '../application/session-store';
+import { SessionState, SessionStore } from '../application/session-store';
 import { privateAccountScope } from '../application/private-account-scope';
 import { Phone } from '../domain/identity-contracts';
 import { AccountFormComponent, IdentityField } from './account-form.component';
 import { ReauthenticationComponent } from './reauthentication.component';
 @Component({
   selector: 'nat-profile-settings-page',
+  providers: [RetryGate],
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterLink, ButtonDirective, NoticeComponent, AccountFormComponent, ReauthenticationComponent],
   template: `<section class="settings">
@@ -43,16 +45,19 @@ import { ReauthenticationComponent } from './reauthentication.component';
         <section class="panel">
           <h2>E-mail</h2>
           <p>{{ account.email }} · {{ account.email_verified ? 'Verificado' : 'Verificação pendente' }}</p>
-          <button natButton tone="secondary" [disabled]="busy()" (click)="resend()">
-            Reenviar confirmação
-          </button>
-          <p>
-            Após abrir o link recebido, volte e consulte a verificação. Uma mudança de e-mail pode encerrar
-            suas sessões.
-          </p>
-          <button natButton tone="secondary" [disabled]="busy()" (click)="refresh()">
-            Consultar verificação
-          </button>
+          @if (!account.email_verified) {
+            <button natButton tone="secondary" [disabled]="busy() || gate.blocked()" (click)="resend()">
+              Reenviar confirmação
+            </button>
+            <p>
+              Após abrir o link recebido, volte e consulte a verificação ou
+              <a routerLink="/auth/email-verification">acompanhe a confirmação</a>.
+            </p>
+            <button natButton tone="secondary" [disabled]="busy()" (click)="refresh()">
+              Consultar verificação
+            </button>
+          }
+          <p>Uma mudança de e-mail pode encerrar suas sessões.</p>
           <nat-account-form
             formId="email-change"
             [fields]="emailFields"
@@ -196,6 +201,7 @@ import { ReauthenticationComponent } from './reauthentication.component';
 })
 export class ProfileSettingsPage {
   private readonly api = inject(IdentityAccountApi);
+  readonly gate = inject(RetryGate);
   private readonly router = inject(Router);
   readonly session = inject(SessionStore);
   readonly phones = signal<Phone[] | null>(null);
@@ -280,20 +286,25 @@ export class ProfileSettingsPage {
         username: values['username'],
         birthday: values['birthday'] || null,
       });
-      await this.recheck();
+      // Editing a profile keeps the current account mounted while /me revalidates it.
+      await this.checkSession(await this.session.restore());
     });
   }
   async email(email: string) {
     await this.run(async () => {
       await this.api.changeEmail(email);
-      await this.recheck();
+      await this.checkSession(await this.session.refresh());
     });
   }
   async resend() {
-    await this.run(() => this.api.resendVerification());
+    if (!this.gate.blocked())
+      await this.run(() => this.api.resendVerification(), {
+        message: 'Reenvio solicitado. Confira sua caixa de entrada e a pasta de spam.',
+        gate: this.gate,
+      });
   }
   async refresh() {
-    await this.run(() => this.recheck());
+    await this.run(async () => this.checkSession(await this.session.restore()));
   }
   async addPhone(values: Record<string, string>) {
     await this.run(async () => {
@@ -332,21 +343,27 @@ export class ProfileSettingsPage {
         await this.router.navigateByUrl('/auth/login');
       });
   }
-  private async recheck(): Promise<void> {
-    const state = await this.session.refresh();
+  private async checkSession(state: SessionState): Promise<void> {
     if (state.status === 'guest') await this.router.navigateByUrl('/auth/login');
     else if (state.status === 'unavailable') throw new Error('Session unavailable');
   }
-  private async run(action: () => Promise<void>): Promise<void> {
+  private async run(
+    action: () => Promise<void>,
+    options?: { message: string; gate: RetryGate },
+  ): Promise<void> {
     if (this.busy()) return;
+    const owner = this.scope();
     this.busy.set(true);
     this.problem.set(null);
     this.message.set('');
     try {
       await action();
-      this.message.set('Operação concluída.');
+      if (owner === this.scope()) this.message.set(options?.message ?? 'Operação concluída.');
     } catch (error) {
-      this.problem.set(toApiProblem(error));
+      if (owner !== this.scope()) return;
+      const problem = toApiProblem(error);
+      this.problem.set(problem);
+      options?.gate.accept(problem);
     } finally {
       this.busy.set(false);
     }

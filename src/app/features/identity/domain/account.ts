@@ -32,6 +32,7 @@ export function parseAccount(value: unknown): Account {
   };
 }
 export function safeReturnUrl(value: string | null): string {
+  if (value === '/auth/email-verification') return value;
   // Reject control characters intentionally: browsers can normalize them into unsafe destinations.
   // eslint-disable-next-line no-control-regex
   if (!value || !value.startsWith('/') || value.startsWith('//') || /[\\\u0000-\u0020]/.test(value))

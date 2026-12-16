@@ -109,7 +109,11 @@ describe('reusable account form', () => {
 
 describe('identity account journeys', () => {
   let api: Record<string, ReturnType<typeof vi.fn>>;
-  let session: { refresh: ReturnType<typeof vi.fn>; account: ReturnType<typeof vi.fn> };
+  let session: {
+    refresh: ReturnType<typeof vi.fn>;
+    restore: ReturnType<typeof vi.fn>;
+    account: ReturnType<typeof vi.fn>;
+  };
   let social: {
     busy: ReturnType<typeof signal<boolean>>;
     fallbackAvailable: ReturnType<typeof signal<boolean>>;
@@ -158,6 +162,7 @@ describe('identity account journeys', () => {
     api['socialAccounts'].mockResolvedValue({ data: [{ id: 1, provider: 'google', linked_at: null }], meta });
     api['phones'].mockResolvedValue([phone]);
     session = {
+      restore: vi.fn().mockResolvedValue({ status: 'authenticated', account }),
       refresh: vi.fn().mockResolvedValue({ status: 'authenticated', account }),
       account: vi.fn().mockReturnValue(account),
     };
@@ -268,9 +273,15 @@ describe('identity account journeys', () => {
     await page.submit({ email: account.email }, credentials);
     expect(api['requestRecovery']).not.toHaveBeenCalled();
     page.busy.set(false);
+    vi.useFakeTimers();
     api['requestRecovery'].mockRejectedValueOnce(new HttpErrorResponse({ status: 429 }));
     await page.submit({ email: account.email }, credentials);
     expect(page.problem()?.status).toBe(429);
+    await page.submit({ email: account.email }, credentials);
+    vi.advanceTimersByTime(60000);
+    vi.useRealTimers();
+    expect(api['requestRecovery']).toHaveBeenCalledOnce();
+    expect(page.done()).toBe(false);
     await page.submit({ email: account.email }, credentials);
     expect(api['requestRecovery']).toHaveBeenCalledWith(account.email, false);
     expect(page.done()).toBe(true);
@@ -393,6 +404,19 @@ describe('identity account journeys', () => {
     await fixture.componentInstance.load();
     expect(api['verifyMailbox']).toHaveBeenCalledTimes(1);
   });
+  it('guides a visitor back after a social cancellation and blocks repeated requests for proof', async () => {
+    session.refresh.mockResolvedValueOnce({ status: 'guest' });
+    api['pending'].mockRejectedValueOnce(new HttpErrorResponse({ status: 401 }));
+    const f = TestBed.createComponent(SocialCompletionPage);
+    await f.whenStable();
+    f.detectChanges();
+    expect(f.nativeElement.textContent).toContain('Acesso não concluído');
+    expect(navigate).not.toHaveBeenCalled();
+    api['requestMailbox'].mockRejectedValueOnce(new HttpErrorResponse({ status: 429 }));
+    await f.componentInstance.sendEmail(account.email);
+    await f.componentInstance.sendEmail(account.email);
+    expect(api['requestMailbox']).toHaveBeenCalledOnce();
+  });
   it('security loads actual sessions and providers, handles recent confirmation and refreshes after mutations', async () => {
     const fixture = TestBed.createComponent(SecurityPage);
     await fixture.whenStable();
@@ -448,6 +472,9 @@ describe('identity account journeys', () => {
     const page = fixture.componentInstance;
     expect(fixture.nativeElement.textContent).toContain('Celular');
     await page.profile({ name: 'Outra pessoa', username: 'outrapessoa', birthday: '' });
+    expect(session.restore).toHaveBeenCalledOnce();
+    expect(session.refresh).not.toHaveBeenCalled();
+    expect(page.message()).toBe('Operação concluída.');
     expect(api['changeProfile']).toHaveBeenCalledWith({
       name: 'Outra pessoa',
       username: 'outrapessoa',
@@ -501,7 +528,7 @@ describe('identity account journeys', () => {
     session.refresh.mockResolvedValueOnce({ status: 'guest' });
     await page.email('novo@example.test');
     expect(navigate).toHaveBeenCalledWith('/auth/login');
-    session.refresh.mockResolvedValueOnce({ status: 'unavailable' });
+    session.restore.mockResolvedValueOnce({ status: 'unavailable' });
     await page.refresh();
     expect(page.problem()?.status).toBe(500);
     session.account.mockReturnValue({ ...account, email_verified: true, birthday: '2000-01-01' });

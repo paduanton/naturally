@@ -19,7 +19,13 @@ import { ButtonDirective } from '../../../shared/ui/atoms/button.directive';
         <dt>E-mail</dt>
         <dd>{{ account.email }}</dd>
         <dt>Verificação do e-mail</dt>
-        <dd>{{ account.email_verified ? 'Verificado' : 'Pendente' }}</dd>
+        <dd>
+          @if (account.email_verified) {
+            Verificado
+          } @else {
+            Pendente · <a routerLink="/auth/email-verification">Confirmar meu e-mail</a>
+          }
+        </dd>
       </dl>
       <p>
         <a routerLink="/settings/profile">Editar perfil e contatos</a> ·

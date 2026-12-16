@@ -5,6 +5,12 @@ export const routes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'recipes' },
   { path: 'login', redirectTo: 'auth/login' },
   {
+    path: 'auth/email-verification',
+    title: 'Confirmar e-mail · Naturally',
+    loadComponent: () =>
+      import('./features/identity/presentation/email-verification.page').then((m) => m.EmailVerificationPage),
+  },
+  {
     path: 'auth/login',
     title: 'Entrar · Naturally',
     loadComponent: () => import('./features/identity/presentation/login.page').then((m) => m.LoginPage),

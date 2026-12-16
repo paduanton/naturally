@@ -26,6 +26,9 @@ import { unicodeLength } from '../application/unicode-length';
     SocialButtonsComponent,
   ],
   template: `<nat-auth-layout heading="Que bom ter você aqui">
+    @if (returnUrl === '/auth/email-verification') {
+      <p>Entre com a conta que recebeu o e-mail para consultar a verificação.</p>
+    }
     @if (unavailable()) {
       <nat-notice message="Não foi possível consultar sua sessão. Tente novamente antes de entrar."
         ><button natButton tone="secondary" (click)="retry()" [disabled]="busy()">
@@ -72,7 +75,10 @@ export class LoginPage {
   private readonly session = inject(SessionStore);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
-  readonly returnUrl = safeReturnUrl(this.route.snapshot.queryParamMap.get('returnUrl'));
+  readonly returnUrl =
+    this.route.snapshot.queryParamMap.get('intent') === 'email-verification'
+      ? '/auth/email-verification'
+      : safeReturnUrl(this.route.snapshot.queryParamMap.get('returnUrl'));
   readonly form = inject(FormBuilder).nonNullable.group({
     login: ['', [Validators.required, unicodeLength(0, 255)]],
     password: ['', [Validators.required, unicodeLength(0, 1024)]],

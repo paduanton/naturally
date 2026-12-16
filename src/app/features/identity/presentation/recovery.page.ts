@@ -2,6 +2,8 @@ import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { ApiProblem, toApiProblem } from '../../../core/api-problem';
 import { NoticeComponent } from '../../../shared/ui/molecules/notice.component';
+import { OutcomeComponent } from '../../../shared/ui/molecules/outcome.component';
+import { RetryGate } from '../../../core/retry-gate';
 import { AuthLayoutComponent } from '../../../shared/ui/templates/auth-layout.component';
 import { IdentityAccountApi } from '../data-access/identity-account-api';
 import { consumeProofFragment } from '../domain/identity-contracts';
@@ -37,22 +39,39 @@ export const passwordFields: readonly IdentityField[] = [
 @Component({
   selector: 'nat-recovery-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, NoticeComponent, AuthLayoutComponent, AccountFormComponent, SocialButtonsComponent],
+  providers: [RetryGate],
+  imports: [
+    RouterLink,
+    NoticeComponent,
+    OutcomeComponent,
+    AuthLayoutComponent,
+    AccountFormComponent,
+    SocialButtonsComponent,
+  ],
   template: `<nat-auth-layout [heading]="heading">
     @if (problem(); as error) {
       <nat-notice [message]="error.message" [reference]="error.correlationId" />
     }
     @if (done()) {
-      <p role="status">
-        {{
-          isConsuming
-            ? 'Operação concluída. Entre novamente para continuar.'
-            : 'Se os dados permitirem esta operação, enviaremos as instruções por e-mail.'
-        }}
-      </p>
+      @if (isConsuming) {
+        <nat-outcome
+          kind="success"
+          [title]="restoring ? 'Conta restaurada' : 'Senha atualizada'"
+          description="Entre com a nova senha para continuar."
+        />
+      } @else {
+        <nat-outcome
+          kind="mail"
+          title="Confira seu e-mail"
+          description="Se os dados permitirem esta operação, enviaremos as instruções por e-mail. Confira também a pasta de spam."
+        />
+      }
     } @else if (invalidProof) {
-      <p>Este link está incompleto ou inválido. Solicite novas instruções.</p>
-      <a routerLink="/auth/forgot-password">Solicitar recuperação</a>
+      <nat-outcome
+        title="Precisamos de um novo link"
+        description="Este link está incompleto ou inválido. Solicite novas instruções."
+      />
+      <a [href]="restoring ? '/auth/restore-account' : '/auth/forgot-password'">Solicitar novas instruções</a>
     } @else {
       <p>
         {{
@@ -66,19 +85,22 @@ export const passwordFields: readonly IdentityField[] = [
         formId="recovery"
         [fields]="fields"
         [values]="initialValues"
-        [busy]="busy()"
+        [busy]="busy() || gate.blocked()"
         [errors]="problem()?.fields || {}"
         [submitLabel]="isConsuming ? 'Salvar nova senha' : 'Enviar instruções'"
         (submitted)="submit($event, credentials)"
       />
       @if (restoring && !isConsuming) {
         <nat-social-buttons purpose="restore" label="Restaurar com" />
+      } @else if (!isConsuming) {
+        <p>Excluiu sua conta? <a routerLink="/auth/restore-account">Solicitar restauração</a></p>
       }
     }
     <p><a routerLink="/auth/login">Voltar para entrar</a></p>
   </nat-auth-layout>`,
 })
 export class RecoveryPage {
+  readonly gate = inject(RetryGate);
   private readonly api = inject(IdentityAccountApi);
   private readonly browser = inject(SOCIAL_WINDOW);
   private readonly mode = inject(ActivatedRoute).snapshot.data['mode'] as string | undefined;
@@ -102,7 +124,7 @@ export class RecoveryPage {
     });
   }
   async submit(values: Record<string, string>, credentials: AccountFormComponent): Promise<void> {
-    if (this.busy() || this.invalidProof) return;
+    if (this.busy() || this.gate.blocked() || this.done() || this.invalidProof) return;
     this.busy.set(true);
     this.problem.set(null);
     try {
@@ -121,7 +143,9 @@ export class RecoveryPage {
       } else await this.api.requestRecovery(values['email'], this.restoring);
       this.done.set(true);
     } catch (error) {
-      this.problem.set(toApiProblem(error));
+      const problem = toApiProblem(error);
+      this.problem.set(problem);
+      this.gate.accept(problem);
     } finally {
       this.busy.set(false);
     }

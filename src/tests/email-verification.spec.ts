@@ -1,0 +1,116 @@
+import { HttpErrorResponse, HttpHeaders } from '@angular/common/http';
+import { TestBed } from '@angular/core/testing';
+import { signal } from '@angular/core';
+import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { SessionStore, SessionState } from '../app/features/identity/application/session-store';
+import { IdentityAccountApi } from '../app/features/identity/data-access/identity-account-api';
+import { EmailVerificationPage } from '../app/features/identity/presentation/email-verification.page';
+import { safeReturnUrl } from '../app/features/identity/domain/account';
+
+const account = {
+  id: 1,
+  name: 'Ana',
+  username: 'cozinha',
+  email: 'ana@example.test',
+  birthday: null,
+  email_verified: false,
+};
+function render(result = 'success') {
+  const state = signal<SessionState>({ status: 'authenticated', account });
+  const restore = vi.fn(async () => state());
+  const resendVerification = vi.fn(async () => undefined);
+  TestBed.configureTestingModule({
+    providers: [
+      provideRouter([]),
+      { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap({ result }) } } },
+      { provide: SessionStore, useValue: { state, restore } },
+      { provide: IdentityAccountApi, useValue: { resendVerification } },
+    ],
+  });
+  const f = TestBed.createComponent(EmailVerificationPage);
+  const view = () => {
+    f.detectChanges();
+    return f.nativeElement.textContent as string;
+  };
+  return { state, restore, resendVerification, f, view, page: f.componentInstance };
+}
+describe('verificação do e-mail da conta atual', () => {
+  it('permite consultar, reenviar e recuperar indisponibilidade pelos botões da tela', async () => {
+    const { view, f, state, resendVerification, restore } = render();
+    const press = async (label: string) => {
+      view();
+      const buttons = Array.from<HTMLElement>(f.nativeElement.querySelectorAll('button'));
+      buttons.find((button) => button.textContent?.includes(label))!.click();
+      await f.whenStable();
+    };
+    await press('Reenviar confirmação');
+    expect(resendVerification).toHaveBeenCalledOnce();
+    await press('Já confirmei');
+    expect(restore).toHaveBeenCalledOnce();
+    state.set({ status: 'unavailable' });
+    await press('Tentar novamente');
+    expect(restore).toHaveBeenCalledTimes(2);
+  });
+  it('ignora sucesso na URL e usa somente a sessão para mostrar confirmação', async () => {
+    const { view, page, state, restore, resendVerification } = render();
+    expect(view()).toContain('Confira seu e-mail');
+    expect(view()).not.toContain('E-mail confirmado');
+    await page.resend();
+    expect(view()).toContain('Reenvio solicitado');
+    await Promise.all([page.check(), page.check()]);
+    expect(restore).toHaveBeenCalledOnce();
+    expect(view()).toContain('ainda está pendente');
+    state.set({ status: 'authenticated', account: { ...account, email_verified: true } });
+    expect(view()).toContain('E-mail confirmado');
+    expect(view()).not.toContain('Reenviar');
+    await page.resend();
+    expect(resendVerification).toHaveBeenCalledOnce();
+  });
+  it('oferece retomada interna, consulta indisponível e espera sem expor a conta', async () => {
+    const { view, state, f, page, resendVerification } = render();
+    state.set({ status: 'guest' });
+    expect(view()).toContain('Entre na sua conta');
+    expect(f.nativeElement.querySelector('a').getAttribute('href')).toContain('intent=email-verification');
+    await page.resend();
+    expect(resendVerification).not.toHaveBeenCalled();
+    state.set({ status: 'unavailable' });
+    expect(view()).toContain('Tentar novamente');
+    state.set({ status: 'initializing' });
+    expect(view()).toContain('Consultando');
+    expect(safeReturnUrl('/auth/email-verification')).toBe('/auth/email-verification');
+    expect(safeReturnUrl('/auth/email-verification?next=//example.test')).toBe('/account');
+  });
+  it.each([
+    ['invalid', 'Link inválido'],
+    ['account-mismatch', 'Confira a conta'],
+    ['unknown', 'Confira seu e-mail'],
+  ])('interpreta apenas avisos públicos %s', (result, text) => {
+    const { view } = render(result);
+    expect(view()).toContain(text);
+  });
+  it('bloqueia requisições concorrentes e respeita Retry-After sem repetir', async () => {
+    vi.useFakeTimers();
+    try {
+      const { view, resendVerification, page } = render();
+      resendVerification.mockRejectedValueOnce(
+        new HttpErrorResponse({ status: 429, headers: new HttpHeaders({ 'Retry-After': '2' }) }),
+      );
+      await Promise.all([page.resend(), page.resend()]);
+      expect(view()).toContain('Muitas tentativas');
+      await page.resend();
+      vi.advanceTimersByTime(2000);
+      expect(resendVerification).toHaveBeenCalledOnce();
+      await page.resend();
+      expect(resendVerification).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it('descarta o resultado de outra sessão enquanto o envio estava em curso', async () => {
+    const { view, state, page } = render();
+    const request = page.resend();
+    state.set({ status: 'authenticated', account: { ...account, id: 2 } });
+    await request;
+    expect(view()).not.toContain('Reenvio solicitado');
+  });
+});

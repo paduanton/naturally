@@ -34,10 +34,12 @@ const sessionPage = {
 type Mock = ReturnType<typeof vi.fn<(...args: unknown[]) => Promise<unknown>>>;
 function deferred<T>() {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>((complete) => {
+  let reject!: (reason: Error) => void;
+  const promise = new Promise<T>((complete, fail) => {
     resolve = complete;
+    reject = fail;
   });
-  return { resolve, promise };
+  return { resolve, reject, promise };
 }
 function input<T>(fixture: ComponentFixture<T>, id: string, value: string): void {
   const element = fixture.nativeElement.querySelector(`#${id}`) as HTMLInputElement;
@@ -323,6 +325,22 @@ describe('identity interactions through rendered controls', () => {
     await fixture.whenStable();
     await vi.waitFor(() => expect(fixture.nativeElement.textContent).toContain('Nenhuma sessão disponível'));
     expect(fixture.nativeElement.querySelector('#change-password-password').value).toBe('');
+  });
+  it.each(['success', 'failure'])('discards a late resend %s after switching accounts', async (result) => {
+    const fixture = TestBed.createComponent(ProfileSettingsPage);
+    await fixture.whenStable();
+    const page = fixture.componentInstance;
+    const pending = deferred<unknown>();
+    api['resendVerification'].mockReturnValueOnce(pending.promise);
+    const write = page.resend();
+    session.account.set({ ...account, id: 2 });
+    await fixture.whenStable();
+    if (result === 'success') pending.resolve(undefined);
+    else pending.reject(new Error('unavailable'));
+    await write;
+    expect(page.message()).toBe('');
+    expect(page.problem()).toBeNull();
+    expect(page.busy()).toBe(false);
   });
   it('never shows a prior account’s phone data or unfinished edits after switching accounts', async () => {
     const fixture = TestBed.createComponent(ProfileSettingsPage);
