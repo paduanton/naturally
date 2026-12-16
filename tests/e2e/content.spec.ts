@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './operations';
 import { randomUUID } from 'node:crypto';
 
 async function register(page: Page) {
@@ -39,6 +39,9 @@ test('publicação recupera falha parcial sem duplicar receita', async ({ page }
   await page.getByLabel('Ingrediente 1', { exact: true }).fill('arroz');
   await page.getByLabel('Passo 1', { exact: true }).fill('Cozinhe o arroz.');
   await page.getByLabel('Tags separadas por vírgula').fill('caseiro');
+  await page.getByRole('button', { name: 'Prévia da receita' }).click();
+  await expect(page.getByRole('dialog')).toContainText('Cozinhe o arroz.');
+  await page.getByRole('button', { name: 'Voltar à edição' }).click();
   let failed = false;
   let creates = 0;
   page.on('request', (request) => {
@@ -63,6 +66,16 @@ test('publicação recupera falha parcial sem duplicar receita', async ({ page }
   await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
   expect(creates).toBe(1);
   await expect(page.getByText('Cozinhe o arroz.', { exact: true })).toBeVisible();
+  const preparation = page.locator('nat-recipe-preparation');
+  await preparation.getByRole('checkbox').first().check();
+  await expect(preparation.getByRole('progressbar')).toHaveAttribute('value', '1');
+  await preparation.getByRole('button', { name: 'Leitura ampliada' }).click();
+  await expect(preparation.getByRole('button', { name: 'Leitura ampliada' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await preparation.getByRole('button', { name: 'Limpar marcações' }).click();
+  await expect(preparation.getByRole('progressbar')).toHaveAttribute('value', '0');
   await page.getByRole('button', { name: 'Excluir receita', exact: true }).click();
   await page.getByRole('button', { name: 'Confirmar exclusão', exact: true }).click();
   await expect(page).toHaveURL(/\/recipes$/);
