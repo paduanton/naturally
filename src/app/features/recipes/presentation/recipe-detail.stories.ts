@@ -9,7 +9,7 @@ const meta: Meta<RecipeDetailPage> = {
     docs: {
       description: {
         component:
-          'Leitura de ingredientes e preparo, autor, mídia e interações. A autorização de edição permanece no servidor. Conteúdo vazio é explicitamente identificado.',
+          'Detalhe com leitura ampliada, lista de preparo, autor, mídia e interações. A autorização de edição permanece no servidor. O progresso da lista dura apenas nesta visualização.',
       },
     },
   },

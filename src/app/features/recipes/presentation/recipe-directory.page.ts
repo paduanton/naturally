@@ -65,6 +65,20 @@ import { RecipeCardComponent } from './recipe-card.component';
       </div>
       <button natButton type="submit">Buscar</button>
     </form>
+    @if (chips().length) {
+      <div class="chips" role="group" aria-label="Filtros aplicados">
+        @for (chip of chips(); track chip.key) {
+          <button
+            type="button"
+            [attr.aria-label]="'Remover filtro ' + chip.label"
+            (click)="removeFilter(chip.key)"
+          >
+            {{ chip.label }} <span aria-hidden="true">×</span>
+          </button>
+        }
+        <button type="button" class="clear" (click)="clearFilters()">Limpar filtros</button>
+      </div>
+    }
     @if (problem(); as error) {
       <nat-notice [message]="error.message" [reference]="error.correlationId"
         ><button natButton tone="secondary" (click)="reload()">Tentar novamente</button></nat-notice
@@ -119,6 +133,28 @@ import { RecipeCardComponent } from './recipe-card.component';
     }
     #recipe-options {
       display: contents;
+    }
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.65rem;
+      margin: -0.75rem 0 1.5rem;
+    }
+    .chips button {
+      border: 0;
+      border-radius: 1.5rem;
+      padding: 0.45rem 1rem;
+      font-weight: 700;
+      background: var(--brand-tint);
+      color: var(--action);
+      cursor: pointer;
+      overflow-wrap: anywhere;
+      min-height: 44px;
+    }
+    .chips .clear {
+      background: transparent;
+      text-decoration: underline;
+      text-underline-offset: 0.25em;
     }
     .filter-toggle {
       display: none;
@@ -203,6 +239,7 @@ export class RecipeDirectoryPage {
   private readonly destroy = inject(DestroyRef);
   private readonly requests = new Subject<RecipeQuery>();
   private query: RecipeQuery = {};
+  readonly chips = signal<{ key: string; label: string }[]>([]);
   private page = 1;
   readonly form = inject(FormBuilder).nonNullable.group({
     q: '',
@@ -250,6 +287,25 @@ export class RecipeDirectoryPage {
         ...(params.get('author_id') ? { author_id: Number(params.get('author_id')) } : {}),
         ...(params.get('tag') ? { tag: params.get('tag') ?? '' } : {}),
       };
+      const { q, category, meal_type, sort, tag, author_id } = this.query;
+      const labels: Record<string, string> = {
+        title: 'Título A–Z',
+        '-title': 'Título Z–A',
+        created_at: 'Mais antigas',
+      };
+      const selected = {
+        q,
+        category: category && categoryLabels[category],
+        meal_type: meal_type && mealLabels[meal_type],
+        sort: sort && labels[sort],
+        tag: tag && '#' + tag,
+        author_id: author_id && 'Autor ' + author_id,
+      };
+      this.chips.set(
+        Object.entries(selected).flatMap(([key, label]) =>
+          typeof label === 'string' && label ? [{ key, label }] : [],
+        ),
+      );
       this.form.patchValue(
         {
           q: this.query.q,
@@ -283,10 +339,16 @@ export class RecipeDirectoryPage {
         error: (error: unknown) => this.problem.set(toApiProblem(error)),
       });
   }
+  removeFilter(key: string) {
+    return this.router.navigate([], { relativeTo: this.route, queryParams: { ...this.query, [key]: null } });
+  }
+  clearFilters() {
+    return this.router.navigate([], { relativeTo: this.route, queryParams: {} });
+  }
   search() {
     return this.router.navigate([], {
       relativeTo: this.route,
-      queryParams: this.form.getRawValue(),
+      queryParams: { ...this.query, ...this.form.getRawValue() },
       replaceUrl: true,
     });
   }

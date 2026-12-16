@@ -9,7 +9,7 @@ const meta: Meta<RecipeEditorPage> = {
     docs: {
       description: {
         component:
-          'Editor com metadados, ingredientes, passos e tags. As gravações são separadas e públicas; confirmação de etapas permite retomar uma falha sem recriar a receita.',
+          'Editor com prévia local em diálogo. Use as setas de cada linha para reordenar ingredientes e passos. As gravações são separadas e públicas. A confirmação de etapas permite retomar uma falha sem recriar a receita.',
       },
     },
   },

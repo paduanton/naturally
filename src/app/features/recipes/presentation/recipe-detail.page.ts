@@ -11,6 +11,7 @@ import { ButtonDirective } from '../../../shared/ui/atoms/button.directive';
 import { ImageGalleryComponent } from '../../media/presentation/image-gallery.component';
 import { PdfExportComponent } from '../../media/presentation/pdf-export.component';
 import { RecipeCommunityComponent } from '../../community/presentation/recipe-community.component';
+import { RecipePreparationComponent } from './recipe-preparation.component';
 @Component({
   selector: 'nat-recipe-detail',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -21,6 +22,7 @@ import { RecipeCommunityComponent } from '../../community/presentation/recipe-co
     ImageGalleryComponent,
     PdfExportComponent,
     RecipeCommunityComponent,
+    RecipePreparationComponent,
   ],
   template: `<article class="detail">
     <a routerLink="/recipes">← Explorar receitas</a>
@@ -42,30 +44,7 @@ import { RecipeCommunityComponent } from '../../community/presentation/recipe-co
         </div>
       </header>
       <nat-image-gallery [target]="recipe.id" [editable]="session.account()?.id === recipe.author.id" />
-      <div class="preparation">
-        <section>
-          <h2>Ingredientes</h2>
-          <ul>
-            @for (ingredient of recipe.ingredients; track ingredient.position) {
-              <li>
-                <strong>{{ ingredient.measure }}</strong> {{ ingredient.description }}
-              </li>
-            } @empty {
-              <li>Os ingredientes ainda não foram adicionados.</li>
-            }
-          </ul>
-        </section>
-        <section>
-          <h2>Modo de preparo</h2>
-          <ol>
-            @for (instruction of recipe.instructions; track instruction.position) {
-              <li>{{ instruction.description }}</li>
-            } @empty {
-              <li>O preparo ainda não foi adicionado.</li>
-            }
-          </ol>
-        </section>
-      </div>
+      <nat-recipe-preparation [recipe]="recipe" />
       @if (recipe.notes) {
         <section>
           <h2>Da cozinha de quem fez</h2>
@@ -107,6 +86,7 @@ import { RecipeCommunityComponent } from '../../community/presentation/recipe-co
     .detail {
       max-width: 960px;
       margin: 1rem auto;
+      overflow-wrap: anywhere;
     }
     header {
       margin: 2rem 0;
@@ -134,20 +114,6 @@ import { RecipeCommunityComponent } from '../../community/presentation/recipe-co
       border-block: 1px solid var(--border);
       font-size: 0.9rem;
     }
-    .preparation {
-      display: grid;
-      grid-template-columns: 1fr 1.5fr;
-      gap: 3rem;
-      padding: 2rem 0;
-    }
-    li {
-      padding: 0.6rem 0;
-      white-space: pre-wrap;
-    }
-    ul,
-    ol {
-      padding-left: 1.4rem;
-    }
     .notes {
       white-space: pre-wrap;
     }
@@ -157,12 +123,6 @@ import { RecipeCommunityComponent } from '../../community/presentation/recipe-co
     .owner {
       border-top: 1px solid var(--border);
       padding-top: 1.5rem;
-    }
-    @media (max-width: 650px) {
-      .preparation {
-        grid-template-columns: 1fr;
-        gap: 1rem;
-      }
     }
   `,
 })

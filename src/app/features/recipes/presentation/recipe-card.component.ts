@@ -33,6 +33,7 @@ import { RecipeThumbnailComponent } from './recipe-thumbnail.component';
       display: block;
     }
     article {
+      overflow-wrap: anywhere;
       border: 1px solid var(--border);
       border-radius: 1.2rem;
       overflow: hidden;
@@ -47,6 +48,12 @@ import { RecipeThumbnailComponent } from './recipe-thumbnail.component';
       justify-content: center;
       flex-direction: column;
       text-decoration: none;
+    }
+    .image:focus-visible {
+      outline-offset: -5px;
+    }
+    h2 a:hover {
+      text-decoration: underline;
     }
     .image span {
       font: 5rem/1 Georgia;

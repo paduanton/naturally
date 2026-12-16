@@ -1,16 +1,18 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { AbstractControl, FormArray, FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { RecipeApi } from '../data-access/recipe-api';
-import { categoryLabels, mealLabels, RecipeInput } from '../domain/recipe';
+import { categoryLabels, mealLabels, RecipeInput, recipeDuration, recipeServings } from '../domain/recipe';
+import { RecipePreparationComponent } from './recipe-preparation.component';
 import { ApiProblem, toApiProblem } from '../../../core/api-problem';
 import { ButtonDirective } from '../../../shared/ui/atoms/button.directive';
 import { NoticeComponent } from '../../../shared/ui/molecules/notice.component';
 @Component({
   selector: 'nat-recipe-editor',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, RouterLink, ButtonDirective, NoticeComponent],
+  imports: [ReactiveFormsModule, RouterLink, ButtonDirective, NoticeComponent, RecipePreparationComponent],
+  host: { '(window:beforeunload)': 'warnBeforeUnload($event)' },
   template: `<section class="editor">
     <a routerLink="/recipes">← Explorar receitas</a>
     <p class="eyebrow">DA SUA COZINHA PARA A NOSSA MESA</p>
@@ -34,7 +36,7 @@ import { NoticeComponent } from '../../../shared/ui/molecules/notice.component';
       </p>
     }
     <form [formGroup]="form" (ngSubmit)="save()" novalidate>
-      <fieldset [disabled]="busy() || loading()">
+      <fieldset [disabled]="blocked()">
         <legend>Sobre a receita</legend>
         <label>Título<input formControlName="title" maxlength="255" required /></label
         ><label
@@ -93,24 +95,42 @@ import { NoticeComponent } from '../../../shared/ui/molecules/notice.component';
           >Observações (opcional)<textarea formControlName="notes" rows="3" maxlength="65535"></textarea>
         </label>
       </fieldset>
-      <fieldset [disabled]="busy() || loading()">
+      <fieldset [disabled]="blocked()">
         <legend>Ingredientes</legend>
         <div formArrayName="ingredients">
           @for (group of ingredients.controls; track group; let i = $index) {
-            <div [formGroupName]="i" class="ingredient">
+            <div [formGroup]="group" class="ingredient">
               <label
                 >Medida {{ i + 1
                 }}<input formControlName="measure" maxlength="100" required placeholder="1 xícara" /></label
               ><label
-                >Ingrediente {{ i + 1
-                }}<input formControlName="description" required placeholder="arroz" /></label
-              ><button
-                type="button"
-                (click)="ingredients.removeAt(i); form.markAsDirty()"
-                [attr.aria-label]="'Remover ingrediente ' + (i + 1)"
-              >
-                Remover
-              </button>
+                >Ingrediente {{ i + 1 }}<input formControlName="description" required placeholder="arroz"
+              /></label>
+              <div class="actions">
+                <button
+                  type="button"
+                  [attr.aria-disabled]="$first"
+                  [attr.aria-label]="'Subir ingrediente ' + (i + 1)"
+                  (click)="move(ingredients, i, -1)"
+                >
+                  ↑
+                </button>
+                <button
+                  type="button"
+                  [attr.aria-disabled]="$last"
+                  [attr.aria-label]="'Descer ingrediente ' + (i + 1)"
+                  (click)="move(ingredients, i, 1)"
+                >
+                  ↓
+                </button>
+                <button
+                  type="button"
+                  (click)="ingredients.removeAt(i); form.markAsDirty()"
+                  [attr.aria-label]="'Remover ingrediente ' + (i + 1)"
+                >
+                  Remover
+                </button>
+              </div>
             </div>
           }
         </div>
@@ -124,20 +144,39 @@ import { NoticeComponent } from '../../../shared/ui/molecules/notice.component';
           Adicionar ingrediente
         </button>
       </fieldset>
-      <fieldset [disabled]="busy() || loading()">
+      <fieldset [disabled]="blocked()">
         <legend>Preparo</legend>
         <div formArrayName="instructions">
           @for (group of instructions.controls; track group; let i = $index) {
-            <div [formGroupName]="i" class="instruction">
+            <div [formGroup]="group" class="instruction">
               <label
-                >Passo {{ i + 1 }}<textarea formControlName="description" rows="3" required></textarea></label
-              ><button
-                type="button"
-                (click)="instructions.removeAt(i); form.markAsDirty()"
-                [attr.aria-label]="'Remover passo ' + (i + 1)"
-              >
-                Remover
-              </button>
+                >Passo {{ i + 1 }}<textarea formControlName="description" rows="3" required></textarea>
+              </label>
+              <div class="actions">
+                <button
+                  type="button"
+                  [attr.aria-disabled]="$first"
+                  [attr.aria-label]="'Subir passo ' + (i + 1)"
+                  (click)="move(instructions, i, -1)"
+                >
+                  ↑
+                </button>
+                <button
+                  type="button"
+                  [attr.aria-disabled]="$last"
+                  [attr.aria-label]="'Descer passo ' + (i + 1)"
+                  (click)="move(instructions, i, 1)"
+                >
+                  ↓
+                </button>
+                <button
+                  type="button"
+                  (click)="instructions.removeAt(i); form.markAsDirty()"
+                  [attr.aria-label]="'Remover passo ' + (i + 1)"
+                >
+                  Remover
+                </button>
+              </div>
             </div>
           }
         </div>
@@ -156,18 +195,99 @@ import { NoticeComponent } from '../../../shared/ui/molecules/notice.component';
       @if (submitted() && form.invalid) {
         <p role="alert">Confira os campos obrigatórios e os limites informados antes de salvar.</p>
       }
-      <button natButton type="submit" [disabled]="busy() || loading()">
+      <span class="cdk-visually-hidden" role="status">{{ moveNotice() }}</span>
+      <button
+        natButton
+        tone="secondary"
+        type="button"
+        [disabled]="blocked()"
+        aria-haspopup="dialog"
+        (click)="showPreview(preview)"
+      >
+        Prévia da receita
+      </button>
+      <button natButton type="submit" [disabled]="blocked()">
         {{ busy() ? 'Salvando por etapas…' : id() ? 'Salvar alterações' : 'Criar e salvar receita' }}
       </button>
     </form>
+    <dialog #preview aria-label="Prévia da receita" (close)="previewData.set(null)">
+      <button natButton tone="secondary" type="button" (click)="preview.close()">Voltar à edição</button>
+      @if (previewData(); as data) {
+        <p class="eyebrow">
+          PRÉVIA LOCAL · {{ mealNames[data.meal_type] }} · {{ categoryNames[data.category] }}
+        </p>
+        <h2>{{ data.title || 'Receita sem título' }}</h2>
+        <p>{{ data.description }}</p>
+        <p>
+          {{ data.time }} · {{ data.servings }} · Custo {{ data.cost }}/5 · Dificuldade
+          {{ data.complexity }}/5
+        </p>
+        <nat-recipe-preparation [recipe]="data" />
+        @if (data.notes) {
+          <p class="notes">{{ data.notes }}</p>
+        }
+        @if (data.tags) {
+          <p>Tags · {{ data.tags }}</p>
+        }
+      }
+    </dialog>
   </section>`,
   styles: `
     .editor {
       max-width: 850px;
       margin: 1rem auto;
+      overflow-wrap: anywhere;
     }
     h1 {
-      font: 2.8rem var(--font-editorial);
+      font: clamp(2rem, 6vw, 2.8rem) var(--font-editorial);
+    }
+    form,
+    fieldset,
+    label,
+    .columns,
+    .ingredient,
+    .instruction,
+    textarea,
+    select {
+      min-width: 0;
+    }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.35rem;
+    }
+    .actions button {
+      min-width: 44px;
+      background: var(--surface);
+      color: var(--action);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .actions button[aria-disabled='true'] {
+      color: var(--text-muted);
+      background: var(--background);
+      cursor: default;
+    }
+    dialog {
+      width: min(94vw, 880px);
+      padding: clamp(1rem, 4vw, 2.25rem);
+      border: 1px solid var(--border);
+      border-radius: 1rem;
+      background: var(--surface);
+      color: var(--text);
+      max-height: 90dvh;
+      overscroll-behavior: contain;
+    }
+    dialog::backdrop {
+      background: color-mix(in srgb, var(--text) 56%, transparent);
+    }
+    dialog h2 {
+      font: 2.2rem var(--font-editorial);
+    }
+    .notes {
+      white-space: pre-wrap;
     }
     fieldset {
       border: 1px solid var(--border);
@@ -216,8 +336,12 @@ import { NoticeComponent } from '../../../shared/ui/molecules/notice.component';
     button {
       min-height: 44px;
     }
-    @media (max-width: 600px) {
+    @media (max-width: 700px) {
+      fieldset {
+        padding: 1rem;
+      }
       .columns,
+      .instruction,
       .ingredient {
         grid-template-columns: 1fr;
       }
@@ -231,6 +355,9 @@ export class RecipeEditorPage {
   readonly id = signal<number | null>(null);
   readonly busy = signal(false);
   readonly loading = signal(false);
+  private readonly loadFailed = signal(false);
+  readonly blocked = computed(() => this.busy() || this.loading() || this.loadFailed());
+  readonly moveNotice = signal('');
   readonly submitted = signal(false);
   readonly problem = signal<ApiProblem | null>(null);
   readonly completed = signal<string[]>([]);
@@ -255,6 +382,9 @@ export class RecipeEditorPage {
     instructions: this.instructions,
     tags: [''],
   });
+  readonly previewData = signal<
+    (ReturnType<typeof this.form.getRawValue> & { time: string; servings: string }) | null
+  >(null);
   constructor() {
     const id = Number(inject(ActivatedRoute).snapshot.paramMap.get('id'));
     if (id) {
@@ -283,6 +413,30 @@ export class RecipeEditorPage {
       this.form.markAsDirty();
     }
   }
+  move<T extends AbstractControl>(items: FormArray<T>, index: number, offset: -1 | 1): void {
+    const next = index + offset;
+    if (next < 0 || next >= items.length) return;
+    // Angular's conditional type for at() widens T in a generic FormArray.
+    const item = items.at(index) as T;
+    items.removeAt(index, { emitEvent: false });
+    items.insert(next, item);
+    items.markAsDirty();
+    this.moveNotice.set(`Item movido para a posição ${next + 1} de ${items.length}.`);
+  }
+  showPreview(dialog: HTMLDialogElement): void {
+    const value = this.form.getRawValue();
+    this.previewData.set({
+      ...value,
+      time: this.form.controls.minutes.valid
+        ? recipeDuration(Math.round(value.minutes * 60))
+        : 'Tempo a definir',
+      servings: this.form.controls.yields.valid ? recipeServings(String(value.yields)) : 'Porções a definir',
+    });
+    dialog.showModal();
+  }
+  warnBeforeUnload(event: BeforeUnloadEvent): void {
+    if (this.hasUnsavedChanges()) event.preventDefault();
+  }
   private async load(id: number): Promise<void> {
     this.loading.set(true);
     try {
@@ -303,6 +457,7 @@ export class RecipeEditorPage {
       recipe.instructions.forEach((item) => this.instructions.push(this.instruction(item.description)));
       this.form.markAsPristine();
     } catch (error) {
+      this.loadFailed.set(true);
       this.problem.set(toApiProblem(error));
     } finally {
       this.loading.set(false);
@@ -312,7 +467,7 @@ export class RecipeEditorPage {
     return this.busy() || this.form.dirty;
   }
   async save(): Promise<void> {
-    if (this.busy() || this.loading()) return;
+    if (this.blocked()) return;
     this.submitted.set(true);
     this.form.markAllAsTouched();
     if (this.form.invalid) return;

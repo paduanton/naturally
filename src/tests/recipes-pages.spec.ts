@@ -136,7 +136,10 @@ describe('recipe presentation journeys', () => {
     void page.search();
     expect(TestBed.inject(Router).navigate).toHaveBeenCalledWith(
       [],
-      expect.objectContaining({ queryParams: page.form.getRawValue(), replaceUrl: true }),
+      expect.objectContaining({
+        queryParams: { ...page.form.getRawValue(), author_id: 2, tag: 'caseiro' },
+        replaceUrl: true,
+      }),
     );
   });
   it('debounces search and cancels stale requests without presenting an error', async () => {
