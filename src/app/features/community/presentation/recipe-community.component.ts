@@ -1,9 +1,19 @@
-import { ChangeDetectionStrategy, Component, effect, inject, input, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  input,
+  signal,
+  untracked,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { firstValueFrom } from 'rxjs';
+import { map } from 'rxjs';
 import { SessionStore } from '../../identity/application/session-store';
 import { CommunityApi } from '../data-access/community-api';
+import { DiscussionFeed } from '../application/discussion-feed';
 import { Comment, Rating } from '../domain/community';
 import { toApiProblem } from '../../../core/api-problem';
 import { ButtonDirective } from '../../../shared/ui/atoms/button.directive';
@@ -61,9 +71,17 @@ import { ImageGalleryComponent } from '../../media/presentation/image-gallery.co
         />
       </article>
     } @empty {
-      <p>Esta receita ainda não recebeu avaliações.</p>
+      @if (!ratingFeed.loading() && !ratingFeed.error()) {
+        <p>Esta receita ainda não recebeu avaliações.</p>
+      }
     }
-    @if (ratingsMore()) {
+    @if (ratingFeed.loading()) {
+      <p role="status" class="loading">Buscando avaliações…</p>
+    } @else if (ratingFeed.error()) {
+      <nat-notice [message]="ratingFeed.error()">
+        <button natButton tone="secondary" (click)="moreRatings()">Tentar carregar avaliações</button>
+      </nat-notice>
+    } @else if (ratingsMore()) {
       <button natButton tone="secondary" (click)="moreRatings()" [disabled]="busy()">
         Ver mais avaliações
       </button>
@@ -113,9 +131,17 @@ import { ImageGalleryComponent } from '../../media/presentation/image-gallery.co
         }
       </article>
     } @empty {
-      <p>Seja a primeira pessoa a conversar sobre esta receita.</p>
+      @if (!commentFeed.loading() && !commentFeed.error()) {
+        <p>Seja a primeira pessoa a conversar sobre esta receita.</p>
+      }
     }
-    @if (commentsMore()) {
+    @if (commentFeed.loading()) {
+      <p role="status" class="loading">Buscando comentários…</p>
+    } @else if (commentFeed.error()) {
+      <nat-notice [message]="commentFeed.error()">
+        <button natButton tone="secondary" (click)="moreComments()">Tentar carregar comentários</button>
+      </nat-notice>
+    } @else if (commentFeed.more()) {
       <button natButton tone="secondary" (click)="moreComments()" [disabled]="busy()">
         Carregar mais comentários
       </button>
@@ -149,6 +175,14 @@ import { ImageGalleryComponent } from '../../media/presentation/image-gallery.co
       border-top: 1px solid var(--border);
       padding-top: 2rem;
     }
+    .loading {
+      border-radius: var(--radius);
+      background: var(--brand-tint);
+      padding: 0.65rem 1rem;
+    }
+    nat-notice button {
+      margin-top: 0.75rem;
+    }
     h2 {
       font: 1.8rem var(--font-editorial);
     }
@@ -174,8 +208,20 @@ import { ImageGalleryComponent } from '../../media/presentation/image-gallery.co
       display: grid;
       gap: 0.5rem;
     }
+    label:has(input[type='checkbox']) {
+      display: flex;
+      align-items: center;
+      min-height: 44px;
+    }
+    input[type='checkbox'] {
+      width: 1.2rem;
+      min-height: 1.2rem;
+      accent-color: var(--action);
+    }
     textarea,
     select {
+      width: 100%;
+      min-width: 0;
       font: inherit;
       padding: 0.7rem;
       border: 1px solid #998981;
@@ -205,10 +251,23 @@ export class RecipeCommunityComponent {
   readonly author = input.required<number>();
   readonly session = inject(SessionStore);
   private readonly api = inject(CommunityApi);
-  readonly comments = signal<Comment[]>([]);
-  readonly ratings = signal<Rating[]>([]);
-  readonly commentsMore = signal(false);
-  readonly ratingsMore = signal(false);
+  readonly commentFeed = new DiscussionFeed<Comment>((page) =>
+    this.api
+      .comments(this.recipe(), page)
+      .pipe(map(({ data, meta }) => ({ data, page: meta.page, more: meta.has_more }))),
+  );
+  readonly ratingFeed = new DiscussionFeed<Rating>((page) =>
+    this.api.ratings(this.recipe(), page).pipe(
+      map((result) => ({
+        data: result.data,
+        page: result.page,
+        more: result.data.length === result.per_page,
+      })),
+    ),
+  );
+  readonly comments = this.commentFeed.items;
+  readonly ratings = this.ratingFeed.items;
+  readonly ratingsMore = this.ratingFeed.more;
   readonly busy = signal(false);
   readonly error = signal('');
   readonly message = signal('');
@@ -218,59 +277,50 @@ export class RecipeCommunityComponent {
   score = 5;
   madeIt = false;
   review = '';
-  private commentPage = 1;
-  private ratingPage = 1;
   private generation = 0;
   constructor() {
-    effect(() => {
-      const recipe = this.recipe();
-      this.comments.set([]);
-      this.ratings.set([]);
-      this.commentPage = 1;
-      this.ratingPage = 1;
-      this.generation++;
-      void this.load(recipe, this.generation);
+    const accountId = computed(() => this.session.account()?.id);
+    effect((cleanup) => {
+      this.recipe();
+      accountId();
+      untracked(() => {
+        this.cancelEdit();
+        this.review = '';
+        this.madeIt = false;
+        this.score = 5;
+        this.busy.set(false);
+        this.error.set('');
+        this.message.set('');
+        this.commentFeed.restart();
+        this.ratingFeed.restart();
+      });
+      cleanup(() => {
+        this.generation++;
+        this.commentFeed.cancel();
+        this.ratingFeed.cancel();
+      });
     });
   }
-  private async load(recipe = this.recipe(), generation = this.generation): Promise<void> {
-    try {
-      const [comments, ratings] = await Promise.all([
-        firstValueFrom(this.api.comments(recipe)),
-        firstValueFrom(this.api.ratings(recipe)),
-      ]);
-      if (generation !== this.generation) return;
-      this.comments.set(comments.data);
-      this.commentsMore.set(comments.meta.has_more);
-      this.ratings.set(ratings.data);
-      this.ratingsMore.set(ratings.data.length === ratings.per_page);
-    } catch (error) {
-      if (generation === this.generation) this.error.set(toApiProblem(error).message);
-    }
+  moreComments(): void {
+    this.commentFeed.load();
   }
-  async moreComments(): Promise<void> {
-    await this.run(async () => {
-      const result = await firstValueFrom(this.api.comments(this.recipe(), this.commentPage + 1));
-      this.comments.update((items) => [...items, ...result.data]);
-      this.commentPage = result.meta.page;
-      this.commentsMore.set(result.meta.has_more);
-    }, false);
-  }
-  async moreRatings(): Promise<void> {
-    await this.run(async () => {
-      const result = await firstValueFrom(this.api.ratings(this.recipe(), this.ratingPage + 1));
-      this.ratings.update((items) => [...items, ...result.data]);
-      this.ratingPage = result.page;
-      this.ratingsMore.set(result.data.length === result.per_page);
-    }, false);
+  moreRatings(): void {
+    this.ratingFeed.load();
   }
   relation(kind: 'likes' | 'favorites', enabled: boolean) {
-    return this.run(() => this.api.relation(kind, this.recipe(), enabled), false);
+    return this.run(() => this.api.relation(kind, this.recipe(), enabled));
   }
   rate() {
-    return this.run(() => this.api.rate(this.recipe(), this.score, this.madeIt, this.review.trim() || null));
+    return this.run(
+      () => this.api.rate(this.recipe(), this.score, this.madeIt, this.review.trim() || null),
+      () => this.ratingFeed.restart(),
+    );
   }
   removeRating() {
-    return this.run(() => this.api.removeRating(this.recipe()));
+    return this.run(
+      () => this.api.removeRating(this.recipe()),
+      () => this.ratingFeed.restart(),
+    );
   }
   replyTo(comment: Comment): void {
     this.parent = comment.id;
@@ -289,31 +339,35 @@ export class RecipeCommunityComponent {
   }
   comment() {
     if (!this.description.trim()) return Promise.resolve();
-    return this.run(async () => {
-      await this.api.comment(this.recipe(), this.description.trim(), this.parent, this.editing);
-      this.cancelEdit();
-    });
+    return this.run(
+      () => this.api.comment(this.recipe(), this.description.trim(), this.parent, this.editing),
+      () => {
+        this.cancelEdit();
+        this.commentFeed.restart();
+      },
+    );
   }
   removeComment(id: number) {
-    return this.run(() => this.api.removeComment(this.recipe(), id));
+    return this.run(
+      () => this.api.removeComment(this.recipe(), id),
+      () => this.commentFeed.restart(),
+    );
   }
-  private async run(action: () => Promise<unknown>, reload = true): Promise<void> {
+  private async run(action: () => Promise<unknown>, after?: () => void): Promise<void> {
     if (this.busy()) return;
+    const generation = this.generation;
     this.busy.set(true);
     this.error.set('');
     this.message.set('');
     try {
       await action();
+      if (generation !== this.generation) return;
       this.message.set('Alteração confirmada.');
-      if (reload) {
-        this.commentPage = 1;
-        this.ratingPage = 1;
-        await this.load();
-      }
+      after?.();
     } catch (error) {
-      this.error.set(toApiProblem(error).message);
+      if (generation === this.generation) this.error.set(toApiProblem(error).message);
     } finally {
-      this.busy.set(false);
+      if (generation === this.generation) this.busy.set(false);
     }
   }
 }

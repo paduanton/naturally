@@ -171,7 +171,8 @@ describe('community journeys', () => {
     page.more();
     page.more();
     await fixture.whenStable();
-    expect(page.recipes()).toHaveLength(2);
+    expect(page.recipes()).toEqual([recipe]);
+    expect(recipes['detail']).toHaveBeenCalledTimes(2);
     page.more();
     for (const ranking of ['likes', 'ratings', 'downloads']) {
       params.next(convertToParamMap({ ranking }));
@@ -298,7 +299,7 @@ describe('community journeys', () => {
   it('shows read errors and ignores old recipe discussions after input change', async () => {
     api['comments']!.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 503 })));
     const fixture = await discussion();
-    expect(fixture.componentInstance.error()).not.toBe('');
+    expect(fixture.componentInstance.commentFeed.error()).toContain('indisponível');
     const stale = new Subject<never>();
     api['comments']!.mockReturnValueOnce(stale);
     fixture.componentRef.setInput('recipe', 2);

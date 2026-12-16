@@ -1,8 +1,8 @@
-import { ChangeDetectionStrategy, Component, effect, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, effect, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { HttpErrorResponse } from '@angular/common/http';
-import { catchError, firstValueFrom, from, map, mergeMap, of, throwError, toArray } from 'rxjs';
+import { catchError, from, map, mergeMap, of, Subscription, switchMap, toArray, defer } from 'rxjs';
 import { CommunityApi } from '../data-access/community-api';
 import { SessionStore } from '../../identity/application/session-store';
 import { RecipeApi } from '../../recipes/data-access/recipe-api';
@@ -25,12 +25,17 @@ import { toApiProblem } from '../../../core/api-problem';
     </nav>
     @if (error()) {
       <nat-notice [message]="error()"
-        ><button natButton tone="secondary" (click)="reload()">Tentar novamente</button></nat-notice
+        ><button natButton tone="secondary" (click)="retry()">Tentar novamente</button></nat-notice
       >
     }
     <div class="grid">
       @for (recipe of recipes(); track recipe.id) {
-        <nat-recipe-card [recipe]="recipe" />
+        <div class="entry">
+          @if (mode !== 'favorites') {
+            <span class="rank">{{ positions.get(recipe.id) }}º lugar</span>
+          }
+          <nat-recipe-card [recipe]="recipe" />
+        </div>
       }
     </div>
     @if (busy()) {
@@ -38,7 +43,7 @@ import { toApiProblem } from '../../../core/api-problem';
     } @else if (!recipes().length && !error()) {
       <p>Ainda não há receitas nesta seleção. <a routerLink="/recipes">Explore a comunidade.</a></p>
     }
-    @if (hasMore()) {
+    @if (hasMore() && !error()) {
       <button natButton tone="secondary" (click)="more()" [disabled]="busy()">Ver mais receitas</button>
     }
   </section>`,
@@ -55,6 +60,24 @@ import { toApiProblem } from '../../../core/api-problem';
       gap: 1.5rem;
       flex-wrap: wrap;
       margin: 1.5rem 0 2rem;
+    }
+    .entry {
+      position: relative;
+      min-width: 0;
+    }
+    .rank {
+      position: absolute;
+      top: 0.8rem;
+      left: 0.8rem;
+      padding: 0.25rem 0.8rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 2rem;
+      color: var(--action);
+      font-weight: 800;
+      font-size: 0.85rem;
+      z-index: 1;
+      pointer-events: none;
     }
     .grid {
       display: grid;
@@ -89,8 +112,11 @@ export class CollectionsPage {
     downloads: 'Receitas mais baixadas',
   };
   private page = 1;
-  private generation = 0;
+  private pending?: Subscription;
+  private failed: number[] = [];
+  readonly positions = new Map<number, number>();
   constructor() {
+    inject(DestroyRef).onDestroy(() => this.pending?.unsubscribe());
     let owner = this.session.account()?.id;
     effect(() => {
       const current = this.session.account()?.id;
@@ -108,64 +134,82 @@ export class CollectionsPage {
       });
   }
   reload(): void {
+    this.pending?.unsubscribe();
     this.page = 1;
+    this.failed = [];
+    this.positions.clear();
     this.recipes.set([]);
     this.hasMore.set(false);
-    if (this.mode === 'favorites' && !this.session.account()) {
-      this.generation++;
-      this.error.set('');
-      this.busy.set(false);
-      return;
-    }
-    void this.load();
+    this.error.set('');
+    this.busy.set(false);
+    if (this.mode === 'favorites' && !this.session.account()) return;
+    this.load();
   }
   more(): void {
-    if (!this.busy() && this.hasMore()) {
-      this.page++;
-      void this.load();
-    }
+    if (!this.busy() && this.hasMore() && !this.error()) this.load();
   }
-  private async load(): Promise<void> {
-    const generation = ++this.generation;
+  retry(): void {
+    this.load();
+  }
+  private load(): void {
     this.busy.set(true);
     this.error.set('');
-    try {
-      const result =
-        this.mode === 'favorites'
-          ? await firstValueFrom(this.api.favorites(this.page))
-          : await firstValueFrom(
-              this.api
-                .rankings(this.mode, this.page)
-                .pipe(map((page) => ({ ...page, data: page.data.map((entry) => entry.recipe_id) }))),
-            );
-      if (generation !== this.generation) return;
-      const recipes = await firstValueFrom(
-        from(result.data.map((id, index) => ({ id, index }))).pipe(
-          mergeMap(
-            ({ id, index }) =>
-              this.recipeApi.detail(id).pipe(
-                map((recipe) => ({ recipe, index })),
-                catchError((error: unknown) =>
-                  error instanceof HttpErrorResponse && error.status === 404
-                    ? of({ recipe: null, index })
-                    : throwError(() => error),
-                ),
+    const page$ = defer(() =>
+      this.mode === 'favorites'
+        ? this.api.favorites(this.page)
+        : this.api
+            .rankings(this.mode, this.page)
+            .pipe(map((result) => ({ ...result, data: result.data.map((item) => item.recipe_id) }))),
+    );
+    const ids$ = this.failed.length
+      ? of(this.failed)
+      : page$.pipe(
+          map(({ data, page, per_page }) => {
+            this.hasMore.set(data.length === per_page);
+            this.page = page + 1;
+            const ids: number[] = [];
+            data.forEach((id, index) => {
+              if (this.positions.has(id)) return;
+              this.positions.set(id, (page - 1) * per_page + index + 1);
+              ids.push(id);
+            });
+            return ids;
+          }),
+        );
+    this.pending = ids$
+      .pipe(
+        switchMap((ids) => from(ids)),
+        mergeMap(
+          (id) =>
+            this.recipeApi.detail(id).pipe(
+              map((recipe) => ({ id, recipe, failed: false })),
+              catchError((error: unknown) =>
+                of({
+                  id,
+                  recipe: null,
+                  failed: !(error instanceof HttpErrorResponse && error.status === 404),
+                }),
               ),
-            3,
-          ),
-          toArray(),
-          map((items) =>
-            items.sort((a, b) => a.index - b.index).flatMap((item) => (item.recipe ? [item.recipe] : [])),
-          ),
+            ),
+          3,
         ),
-      );
-      if (generation !== this.generation) return;
-      this.recipes.update((items) => (this.page === 1 ? recipes : [...items, ...recipes]));
-      this.hasMore.set(result.data.length === result.per_page);
-    } catch (error) {
-      if (generation === this.generation) this.error.set(toApiProblem(error).message);
-    } finally {
-      if (generation === this.generation) this.busy.set(false);
-    }
+        toArray(),
+      )
+      .subscribe({
+        next: (items) => {
+          this.failed = items.filter((item) => item.failed).map((item) => item.id);
+          const loaded = items.flatMap((item) => (item.recipe ? [item.recipe] : []));
+          this.recipes.update((current) =>
+            [...current, ...loaded].sort((a, b) => this.positions.get(a.id)! - this.positions.get(b.id)!),
+          );
+          if (this.failed.length)
+            this.error.set('Algumas receitas não carregaram. Tente buscar apenas as que faltam.');
+          this.busy.set(false);
+        },
+        error: (error: unknown) => {
+          this.error.set(toApiProblem(error).message);
+          this.busy.set(false);
+        },
+      });
   }
 }
