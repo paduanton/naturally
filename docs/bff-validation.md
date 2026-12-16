@@ -1,5 +1,91 @@
 # Validação local do BFF
 
+## Integrações de 16/12/2026 · America/Sao_Paulo
+
+Base do frontend em `7f60044` mais as alterações locais. Node 26.15.0 em Windows.
+O servidor foi consultado em modo de leitura. Os testes HTTP usaram a cópia em
+`.cache/bff-integration`, identificada pelos quatro hashes do
+[manifesto](../contracts/provenance.json). O ramo do servidor, as mudanças locais
+e o candidato são fontes distintas. Veja a [conferência](backend-gaps.md).
+
+### Cadastro local e link de e-mail
+
+Em `tests/e2e/bff.spec.ts`, uma conta descartável recebe o e-mail de boas-vindas
+com destino em `/auth/login` e outro e-mail com o endereço assinado. O teste
+obtém os dois links antes de solicitar o reenvio. Outra aba do mesmo contexto
+navega para a verificação e recebe 204. Chromium sem interface não notificou a
+aba original ao alternar as páginas. O teste envia explicitamente o evento
+`focus` à janela, exige 200 em uma nova consulta a `/auth/me` e verifica a tela.
+O comportamento de foco do navegador em uso manual ainda precisa de conferência.
+O servidor continua sem redirecionar o link para a interface.
+
+### Socialite com serviços externos simulados
+
+Use apenas a cópia isolada e o banco descartável descritos em
+[reprodução](#reproduzir-em-ambiente-isolado). São necessários os volumes
+inicializados, as dependências do candidato, as migrations aplicadas e os
+serviços db, redis e mailpit do projeto `naturally-frontend-integration`. Pare
+outros servidores Angular na porta 4200 antes de executar as suítes em sequência.
+
+```powershell
+npm run test:e2e:bff
+npm run test:e2e:bff:social
+npm run contracts:observed -- test-results/bff test-results/bff-social
+```
+
+O primeiro comando usa a API normal na porta 8080 e requer o worker do PDF.
+O segundo inicia um servidor de teste separado apenas no loopback, porta 8091.
+`tools/test-bff-social.mjs` verifica os hashes antes da execução e para o
+contêiner pelo ID ao final. Se o processo for interrompido, confira se
+`naturally-frontend-social-test` continua ativo antes de repetir a execução.
+Os arquivos de `tests/` e `tools/` estão fora da imagem de produção.
+
+O controlador de teste `tests/bff-social/router.php` é montado em modo de leitura,
+fora de `/app`. Ele exige ambiente local, origem e serviços do Compose isolado.
+O código do candidato executa as rotas, CSRF, sessão, validação de estado,
+Socialite, persistência, envio ao Mailpit e regras de acesso. Seguindo
+`SocialiteProviderTest.php`, o transporte Guzzle do Socialite recebe respostas
+sintéticas para troca de código e consulta de identidade. As credenciais de
+teste e o identificador sintético são gerados no tmpfs do contêiner.
+
+O Playwright habilita os botões apenas nessa sessão e intercepta a navegação
+HTTPS dos provedores. Confere o destino do callback e a presença de PKCE para
+Google e X. A resposta simulada volta à mesma porta em HTTP local. Origin e
+Host não são removidos. Essa tradução na simulação não valida o certificado,
+as URLs registradas, consentimento nem a troca de dados com provedores reais.
+O runtime publicado deve usar a origem HTTPS registrada.
+
+Em `tests/bff-social/social.spec.ts`, a conta Google passa por criação, recarga,
+novo login, exclusão, restauração, confirmação recente, proteção do último método,
+vínculo e remoção do Facebook e definição da primeira senha. Outra jornada
+cancela um cadastro e completa o acesso pelo X sem endereço inicial. O Mailpit
+fornece o link com a prova, que é consumida antes de mostrar o e-mail confirmado.
+Os passos compartilhados com o mock ficam em `tests/e2e/social-journeys.ts`.
+
+### Resultado de 16/12
+
+| Execução no Chromium | Jornadas | Operações distintas com 2xx | Chamadas diretas da SPA com 2xx |
+|---|---:|---:|---:|
+| Candidato isolado, API normal | 10/10 | 70 | 69/80 |
+| Candidato com Socialite e provedores simulados | 3/3 | 19 | 19/80 |
+| União das duas execuções | 13/13 | 81 | 80/80 |
+
+Oito chamadas diretas ocorreram nas duas suítes. A segunda acrescentou 11 à
+primeira. A confirmação de e-mail por navegação explica o 81º sucesso com 2xx.
+O callback do Google retornou 303 para `/auth/social/complete`. Ao negar o
+acesso no Facebook, a janela recebeu 401 com JSON. O teste fecha a janela e
+confere que a SPA continua como visitante, inclusive após recarregar.
+
+Das 86 operações inventariadas, quatro GETs alternativos ficam fora da SPA.
+O detalhe já fornece ingredientes, instruções e tags. A aplicação usa a fila
+em vez da geração síncrona de PDF. O inventário mede método e caminho. Um
+sucesso por operação não comprova todos os parâmetros, falhas ou permissões.
+
+O relatório de operações considera somente execuções com resultado aprovado.
+Ao consultar dois diretórios, a união deduplica método e caminho. O 303 do callback
+é uma navegação separada das chamadas 2xx. Não some as duas contagens diretamente.
+Os números de 15/12 abaixo correspondem à execução anterior.
+
 ## Execução de 15/12/2026 · America/Sao_Paulo
 
 Frontend `master` em `51d1727` com alterações locais, Node 26.15.0 e Chromium

@@ -10,6 +10,10 @@ com sessão, CSRF e corpo `{}`. O retorno 202 aceita a solicitação. A entrega 
 O usuário precisa reenviar explicitamente depois de uma falha ou de um limite 429.
 
 O link assinado continua indo para o BFF. O candidato devolve 204 sem tela.
+Ao recuperar o foco, a página consulta a sessão se o e-mail ainda estiver pendente,
+sem repetir uma escrita. Durante um reenvio limitado por 429, o foco não dispara
+a leitura. A consulta manual permanece disponível. O e-mail de boas-vindas aponta
+para `/auth/login` e não substitui a mensagem com o link assinado.
 A entrada `/auth/login?intent=email-verification` seleciona um destino interno fixo.
 Depois do login, se ainda estiver pendente, a pessoa deve abrir novamente o link
 da mensagem no navegador autenticado. Não há armazenamento nem reapresentação da prova.
@@ -35,6 +39,16 @@ dos provedores antes de sair do navegador. O link simulado de comprovação usa
 `NativeMailboxVerificationDelivery.php`. Evite copiar URLs de prova para logs,
 capturas ou relatórios. O proxy do candidato e a imagem de produção não oferecem
 esse recurso.
+
+Em cadastro social, `GET /api/v1/auth/social/registration` decide qual etapa exibir.
+Enquanto o endereço não estiver comprovado, a tela pede a confirmação antes do nome
+e do username. O POST em `/registration/email` aceita o pedido com 202. A página
+de retorno remove a prova do fragmento, envia o POST em `/registration/email/verify`
+com CSRF e consulta novamente o cadastro. O 204 sozinho não preenche o endereço.
+O mock e a interface usam o e-mail devolvido por `InspectSocialRegistration`
+após a comprovação. Se necessário, a pessoa pode voltar à aba original e consultar
+o cadastro. O teste `BrowserSocialRegistrationTest` do candidato cobre a rejeição
+de endereço não comprovado ou trocado. O servidor decide se o cadastro pode prosseguir.
 
 ## Inventário verificável
 
@@ -88,6 +102,20 @@ anônima também pode receber cookie/CSRF. `S` indica autenticação obrigatóri
 | PDF | POST `/recipes/{id}/pdf-exports`; GET `/{export}`, `/{export}/file` | Visitante com CSRF pode solicitar; `pending/ready/failed`; sem porcentagem ou retry público |
 
 ## Atualizar contratos
+
+Na raiz do frontend, com `../naturally-server` disponível, compare separadamente:
+
+```powershell
+npm run contracts:compare -- head
+npm run contracts:compare -- worktree
+npm run contracts:compare -- candidate
+```
+
+Os comandos apenas leem o servidor e retornam código diferente de zero quando
+há arquivos adicionais ou ausentes, hashes divergentes ou referências locais não
+resolvidas. O relatório detalha mudanças de caminhos e schemas. Compare o SHA de
+HEAD com o ramo remoto antes de atribuir a mudança a uma entrega. Os comandos
+de verificação e geração também rejeitam referências quebradas nos snapshots.
 
 1. Identificar revisão do backend e distinguir HEAD, alterações locais e candidato.
 2. Copiar somente contratos aprovados para a integração pretendida, registrar SHA-256

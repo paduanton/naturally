@@ -1,5 +1,42 @@
 # Naturally — estado da modernização
 
+## Etapa 8 · integrações em 16/12/2026 (America/Sao_Paulo)
+
+Base dos lotes C54–C58 no worktree principal em `master`, commit `7f60044` (C53).
+O [CI de C53](https://github.com/paduanton/naturally/actions/runs/49796153770)
+terminou com sucesso. As verificações abaixo foram executadas localmente após esse CI.
+O plano continua ignorado. O servidor foi consultado somente para leitura.
+
+O ramo remoto do BFF `feature/modernize-naturally` e seu HEAD local estavam em
+`34b6063`. Os avisos após cadastro entraram no ramo. O contrato versionado ainda
+tem uma referência ausente a `PublicProfile`. As comparações com `head` e
+`worktree` indicaram diferenças e a comparação com `candidate` confirmou os
+quatro hashes. Consulte [pendências por fonte](backend-gaps.md).
+
+Na tela de confirmação, voltar à aba reconsulta a sessão pendente. No cadastro
+social, o endereço precisa estar confirmado antes da escolha de nome e usuário.
+O novo teste isolado usa o Socialite do candidato e simula o provedor externo.
+As instruções e os limites estão em [validação do BFF](bff-validation.md).
+
+| Verificação no Windows com Node 26.15.0 | Resultado local |
+|---|---|
+| `npm run contracts:check` | 3/3 testes de referências, 4 snapshots, 73 operações OpenAPI e 13 provisórias. |
+| `npm run test:e2e:bff` e `npm run test:e2e:bff:social` | 10/10 e 3/3. A união cobriu as 80 chamadas diretas. Link assinado com 204, callback com 303 e cancelamento com 401 JSON. Foco da janela disparado pelo teste. Serviços parados, volumes preservados. |
+| `npm run test:mock`, `npm run test:e2e` e `npm run test:browsers` | 20/20 HTTP, 19/19 Chromium e 16/16 Firefox e WebKit com mock. |
+| `npm run test:visual` | 2/2 no Chromium com mock. Login e descoberta em 390 e 1440 px, sem atualizar as referências. |
+| `npm run test:coverage` | 343/343. Linhas 99,42%, instruções 98,78%, funções 99,51% e ramificações 97,07%. Piso de 90% global e nos 55 arquivos elegíveis. |
+| `npm run catalog:check`, `npm run build-storybook`, `npm run test:stories` | 30/30 componentes e diretivas, 55/55 stories. Conferidos no Chromium os dois estados do e-mail no cadastro social. |
+| `npm run lint`, `npm run typecheck`, `npm run format:check` e `npm run build` | Aprovados localmente. |
+
+Os mapas locais estão em `.cache/api-map/operacoes-C53-local.csv` e
+`.cache/revisao-commits/proposta-C54-C58.csv`. Commit e push dos cinco lotes
+para `origin/master` foram aprovados em 16/12. Próxima conferência do BFF com
+`npm run contracts:compare -- head` assim que o ramo incluir a revisão completa.
+Repetir as jornadas contra essa revisão e testar o retorno das abas em navegadores
+reais, inclusive no celular. Em homologação, validar login e cancelamento nas
+aplicações HTTPS registradas. A etapa 9 ainda depende das verificações de
+[segurança](security.md) e dos [passos de entrega](#próximos-passos-e-autorizações).
+
 ## Etapa 8 · retorno do CI em 16/12/2026 (America/Sao_Paulo)
 
 Os 12 commits C41–C52 foram enviados para `origin/master`. O GitHub confirmou
@@ -18,8 +55,8 @@ os mesmos critérios WCAG. No Windows, `npm run test:browsers` passou em 16/16
 com mock. Também passaram `npm run test:e2e -- verification.spec.ts` (3/3 no
 Chromium), `npm run test:visual` (2/2), o build e a formatação dos arquivos de
 código alterados. Os logs locais estão em `.cache/contrast-*.log`. O commit e o
-push de C53 foram aprovados em 16/12. Após o envio, acompanhar a execução de
-`Frontend quality` associada ao SHA de C53 até a conclusão.
+push de C53 foram aprovados em 16/12. A execução de `Frontend quality`
+associada ao SHA de C53 terminou com sucesso.
 
 ## Etapa 8 · integração local em 15/12/2026 (America/Sao_Paulo)
 
@@ -222,7 +259,7 @@ São 345 alterações em 342 arquivos distintos.
 
 ## Próximos passos e autorizações
 
-1. A autorização de 16/12 cobre os commits C41–C53 e o envio a `origin/master`.
+1. A autorização de 16/12 cobre os commits C41–C58 e o envio a `origin/master`.
    Publicação de imagens, provisionamento e deploy exigem autorização própria.
 2. Confirmar a situação do JWT legado com o proprietário. Manter o histórico intacto.
 3. Conferir os contratos implantados, em especial as operações de comunidade.

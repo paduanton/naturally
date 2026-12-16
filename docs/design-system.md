@@ -41,6 +41,7 @@ nas stories; componentes de UI não passam a depender da API para demonstrar est
 |---|---|
 | `Shared/Molecules/Outcome` | Informe `title` e `description`. Use `kind="mail"` para solicitação aceita, `success` para resultado confirmado e `info` para orientação. Deixe as ações fora da região de status. Erros que pedem correção continuam em `Notice` ou junto ao campo. |
 | `Identity/Pages/EmailVerification` | Confira visitante, pendência, confirmação e indisponibilidade. O endereço pertence apenas à sessão ativa. O reenvio fica indisponível durante a requisição e o intervalo de espera devolvido pelo BFF. |
+| `Identity/Pages/SocialCompletion` | `MissingEmail` abre a solicitação de confirmação e mantém a criação da conta para a etapa seguinte. `VerifiedEmail` mostra nome, usuário e endereço confirmado. Mantenha a ação de consultar a confirmação disponível caso o link tenha sido aberto em outra aba. |
 | `Recipes/Organisms/Preparation` | O detalhe e a prévia usam o mesmo componente com `recipe`. Espaço ou toque marca cada item. A leitura ampliada muda o layout. O progresso local é descartado ao trocar a receita. |
 | `Media/Organisms/ImageGallery` | Confira galeria vazia, capa e edição. Descreva a imagem pelo conteúdo. A prévia local dura até cancelar, salvar ou sair. Escape fecha a ampliação e a remoção requer confirmação explícita. |
 
