@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './operations';
 import { randomUUID } from 'node:crypto';
 
 test('cadastro, recarga, logout e login usam sessão HttpOnly e CSRF', async ({ page, context }) => {
