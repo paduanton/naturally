@@ -44,6 +44,101 @@ describe('media components', () => {
     fixture.detectChanges();
     return fixture;
   }
+  it('edits metadata and confirms or cancels removal through the gallery', async () => {
+    const fixture = await gallery();
+    const root: HTMLElement = fixture.nativeElement;
+    const click = async (label: string) => {
+      Array.from(root.querySelectorAll('button'))
+        .find((b) => b.textContent?.trim() === label)!
+        .click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+    };
+    await click('Editar imagem');
+    expect(root.querySelector('input[type=file]')).toBeNull();
+    expect(document.activeElement).toBe(root.querySelector('input[name=title]'));
+    await click('Cancelar');
+    await click('Remover imagem');
+    await click('Cancelar');
+    expect(api['remove']).not.toHaveBeenCalled();
+    await click('Editar imagem');
+    const title = root.querySelector<HTMLInputElement>('input[name=title]')!;
+    title.value = '  Arroz  ';
+    title.dispatchEvent(new Event('input'));
+    await click('Salvar alterações da imagem');
+    expect(api['update']).toHaveBeenCalledWith('recipes', 1, 1, {
+      title: 'Arroz',
+      thumbnail: true,
+      alt: image.alt,
+    });
+    expect(root.querySelector('input[type=file]')).not.toBeNull();
+  });
+  it('shows a keyboard navigable dialog with wraparound, caption and close', async () => {
+    api['images'].mockReturnValue(of([image, { ...image, id: 2, position: 2, title: 'Segunda', alt: null }]));
+    const f = await gallery();
+    const root: HTMLElement = f.nativeElement;
+    const dialog = root.querySelector('dialog')!;
+    dialog.showModal = vi.fn();
+    dialog.close = vi.fn(() => dialog.dispatchEvent(new Event('close')));
+    root.querySelector<HTMLButtonElement>('button.open')!.click();
+    f.detectChanges();
+    expect(dialog.showModal).toHaveBeenCalledOnce();
+    const buttons = dialog.querySelectorAll('button');
+    buttons[0].click();
+    f.detectChanges();
+    expect(dialog.querySelector('img')?.alt).toBe('Segunda');
+    buttons[1].click();
+    f.detectChanges();
+    expect(dialog.querySelector('img')?.alt).toBe(image.alt);
+    for (const key of ['ArrowLeft', 'ArrowRight']) {
+      dialog.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+      f.detectChanges();
+      expect(dialog.querySelector('img')?.alt).toBe(key === 'ArrowLeft' ? 'Segunda' : image.alt);
+    }
+    buttons[2].click();
+    f.detectChanges();
+    expect(dialog.querySelector('img')).toBeNull();
+  });
+  it('keeps the local preview while editing and releases each object URL on cancellation or teardown', async () => {
+    const create = vi.fn().mockReturnValue('blob:preview');
+    const revoke = vi.fn();
+    vi.stubGlobal(
+      'URL',
+      class extends URL {
+        static override createObjectURL = create;
+        static override revokeObjectURL = revoke;
+      },
+    );
+    const f = await gallery();
+    const root: HTMLElement = f.nativeElement;
+    const input = root.querySelector<HTMLInputElement>('input[type=file]')!;
+    Object.defineProperty(input, 'files', {
+      value: [new File(['png'], 'preview.png', { type: 'image/png' })],
+    });
+    input.dispatchEvent(new Event('change'));
+    f.detectChanges();
+    expect(root.querySelector('img.preview')?.getAttribute('src')).toBe('blob:preview');
+    f.componentInstance.clear();
+    f.detectChanges();
+    expect(revoke).toHaveBeenCalledOnce();
+    expect(root.querySelector('img.preview')).toBeNull();
+    input.dispatchEvent(new Event('change'));
+    f.detectChanges();
+    f.destroy();
+    expect(revoke).toHaveBeenCalledTimes(2);
+  });
+  it('retries a failed gallery read without repeating an upload', async () => {
+    api['images'].mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 503 })));
+    const f = await gallery();
+    const retry: HTMLButtonElement = f.nativeElement.querySelector('[role=alert] button');
+    expect(retry.textContent).toContain('Tentar carregar imagens');
+    retry.click();
+    await f.whenStable();
+    f.detectChanges();
+    expect(f.nativeElement.querySelector('.open img').alt).toBe(image.alt);
+    expect(api['upload']).not.toHaveBeenCalled();
+  });
   function pdf() {
     const fixture = TestBed.createComponent(PdfExportComponent);
     fixture.componentRef.setInput('recipe', 1);
@@ -78,6 +173,8 @@ describe('media components', () => {
       alt: null,
     });
     await click('Remover imagem');
+    expect(api['remove']).not.toHaveBeenCalled();
+    await click('Confirmar remoção');
     expect(api['remove']).toHaveBeenCalledWith('recipes', 1, 1);
     vi.stubGlobal(
       'createImageBitmap',
@@ -147,7 +244,7 @@ describe('media components', () => {
     late.next([]);
     late.complete();
     await Promise.resolve();
-    expect(fixture.componentInstance.images()).toHaveLength(1);
+    expect(fixture.componentInstance.images()).toHaveLength(0);
   });
   it('presents read failures and safely ignores failures from an old gallery', async () => {
     api['images']!.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 503 })));
@@ -217,6 +314,25 @@ describe('media components', () => {
     });
     await page.remove(1);
     expect(api['remove']).toHaveBeenCalledWith('recipes', 1, 1);
+  });
+  it('stops PDF polling on a rate limit and only checks again on explicit request', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+    api['pdfStatus'].mockRejectedValueOnce(new HttpErrorResponse({ status: 429 }));
+    const f = pdf(),
+      page = f.componentInstance;
+    await page.start();
+    await page.check();
+    document.dispatchEvent(new Event('visibilitychange'));
+    await page.check();
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(api['pdfStatus']).toHaveBeenCalledOnce();
+    await page.check();
+    expect(page.state()?.status).toBe('ready');
+    api['pdfFile'].mockRejectedValueOnce(new HttpErrorResponse({ status: 404 }));
+    await page.download();
+    expect(page.state()).toBeNull();
+    expect(api['exportPdf']).toHaveBeenCalledOnce();
   });
   it('polls PDF progressively, stops at ready and downloads the actual file', async () => {
     vi.useFakeTimers();

@@ -40,9 +40,13 @@ export function parsePdf(value: unknown): PdfExport {
     throw new Error('Exportação inválida.');
   return { id, status };
 }
+export function supportedImage(file: File): boolean {
+  return (
+    ['image/jpeg', 'image/png', 'image/webp'].includes(file.type) && file.size > 0 && file.size <= 4194304
+  );
+}
 export async function imageContent(file: File): Promise<string> {
-  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size < 1 || file.size > 4194304)
-    throw new Error('Escolha uma imagem JPEG, PNG ou WebP de até 4 MiB.');
+  if (!supportedImage(file)) throw new Error('Escolha uma imagem JPEG, PNG ou WebP de até 4 MiB.');
   const image = await createImageBitmap(file);
   try {
     if (

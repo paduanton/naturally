@@ -16,5 +16,6 @@ const meta: Meta<ImageGalleryComponent> = {
   },
 };
 export default meta;
-export const Empty: StoryObj<ImageGalleryComponent> = {};
+export const Empty: StoryObj<ImageGalleryComponent> = { args: { target: 2 } };
+export const WithCover: StoryObj<ImageGalleryComponent> = {};
 export const Editable: StoryObj<ImageGalleryComponent> = { args: { editable: true } };
