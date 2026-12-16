@@ -134,11 +134,9 @@ nat-notice {
 }
 @keyframes page-enter {
   from {
-    opacity: 0.6;
     transform: translateY(3px);
   }
   to {
-    opacity: 1;
     transform: translateY(0);
   }
 }

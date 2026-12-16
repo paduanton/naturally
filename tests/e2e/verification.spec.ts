@@ -1,6 +1,17 @@
-import { expect, test } from './operations';
+import { expect, test, type Page } from './operations';
 import { randomUUID } from 'node:crypto';
 import type axe from 'axe-core';
+
+async function auditVerification(page: Page) {
+  await page.evaluate(() => document.fonts.ready);
+  await page.addScriptTag({ path: require.resolve('axe-core/axe.min.js') });
+  return page.evaluate(async () => {
+    const result = await (window as unknown as { axe: typeof axe }).axe.run(document, {
+      runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa'] },
+    });
+    return result.violations.map(({ id, nodes }) => ({ id, targets: nodes.map((node) => node.target) }));
+  });
+}
 
 test('consulta e reenvio dependem da conta, mesmo com um resultado forjado na URL', async ({ page }) => {
   const username = 'v' + randomUUID().replaceAll('-', '').slice(0, 10);
@@ -12,20 +23,17 @@ test('consulta e reenvio dependem da conta, mesmo com um resultado forjado na UR
   await page.getByLabel('Senha', { exact: true }).fill(password);
   await page.getByLabel('Confirme sua senha').fill(password);
   await page.getByRole('button', { name: 'Criar conta', exact: true }).click();
+  await expect(page.getByRole('link', { name: 'Confirmar meu e-mail' })).toBeVisible();
+  // Freeze the first frame of the real route animation so the audit is independent of runner speed.
+  await page.addStyleTag({ content: 'router-outlet + * { animation-play-state: paused !important; }' });
   await page.getByRole('link', { name: 'Confirmar meu e-mail' }).click();
   await expect(page.getByText('Confira seu e-mail')).toBeVisible();
+  const entry = await auditVerification(page);
   await page.goto('/auth/email-verification?result=success');
   await expect(page.getByText('Confira seu e-mail')).toBeVisible();
   await expect(page.getByText('E-mail confirmado')).toHaveCount(0);
-  await page.addScriptTag({ path: require.resolve('axe-core/axe.min.js') });
-  expect(
-    await page.evaluate(async () => {
-      const result = await (window as unknown as { axe: typeof axe }).axe.run(document, {
-        runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa'] },
-      });
-      return result.violations.map((v) => v.id);
-    }),
-  ).toEqual([]);
+  await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
+  expect({ entry, settled: await auditVerification(page) }).toEqual({ entry: [], settled: [] });
   await page.getByRole('button', { name: 'Reenviar confirmação' }).click();
   await expect(page.getByText(/Reenvio solicitado/)).toBeVisible();
   await page.getByRole('button', { name: /Já confirmei/ }).click();

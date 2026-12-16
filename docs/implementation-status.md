@@ -1,5 +1,26 @@
 # Naturally — estado da modernização
 
+## Etapa 8 · retorno do CI em 16/12/2026 (America/Sao_Paulo)
+
+Os 12 commits C41–C52 foram enviados para `origin/master`. O GitHub confirmou
+`9de7fb4cbd56b9a8f2db46e31baac3165a0464b7`. Os 60 arquivos e as mensagens
+conferem com o mapa local `.cache/revisao-commits/commits-C41-C52.csv`.
+
+Na [execução de C52](https://github.com/paduanton/naturally/actions/runs/49794321865),
+`visual` e `infrastructure` passaram. Em `verify`, 15 dos 16 testes de Firefox e
+WebKit passaram. O axe apontou `color-contrast` na verificação de e-mail em WebKit.
+Ao congelar a animação no primeiro quadro, a falha se repetiu nos dois navegadores.
+Na tela estabilizada a mesma auditoria passou.
+
+A correção de C53 preserva o deslocamento de 3 px e mantém a página opaca durante
+a entrada. O teste agora audita o primeiro quadro e a página estabilizada, com
+os mesmos critérios WCAG. No Windows, `npm run test:browsers` passou em 16/16
+com mock. Também passaram `npm run test:e2e -- verification.spec.ts` (3/3 no
+Chromium), `npm run test:visual` (2/2), o build e a formatação dos arquivos de
+código alterados. Os logs locais estão em `.cache/contrast-*.log`. O commit e o
+push de C53 foram aprovados em 16/12. Após o envio, acompanhar a execução de
+`Frontend quality` associada ao SHA de C53 até a conclusão.
+
 ## Etapa 8 · integração local em 15/12/2026 (America/Sao_Paulo)
 
 Base dos lotes C41–C52 em `master`, commit `51d1727`. Commit e push aprovados em 16/12/2026.
@@ -39,7 +60,6 @@ observações cobre as 80 chamadas diretas. OAuth com Google, Facebook e X foi
 simulado. O callback, o redirecionamento de e-mail, os contratos publicados e
 o workflow remoto deste lote continuam sem aceite em ambiente externo.
 
-Conferir o workflow `Frontend quality` do SHA final dos lotes C41–C52.
 O mapa de revisão fica em
 `.cache/revisao-commits/proposta-C41-C52.csv`. Quando houver a nova revisão do BFF,
 comparar contratos e rotas, revisar o retorno do link assinado e repetir a jornada
@@ -77,6 +97,8 @@ ignorado por `.git/info/exclude`. A cópia local do legado está em
 | [C37 · ecefc1d](https://github.com/paduanton/naturally/actions/runs/49291963513) | A ação de instalação do Helm falhou porque o arquivo de entrada estava ausente. |
 | [C38 · 3eaa219](https://github.com/paduanton/naturally/actions/runs/49300945789) | A correção da referência de `azure/setup-helm` em `quality.yml` e `deploy.yml` manteve o Helm 4.3.3. O Trivy bloqueou a imagem por 28 alertas altos e 5 críticos. |
 | [C39 · d5d5023](https://github.com/paduanton/naturally/actions/runs/49302405218) | A atualização do `Dockerfile` para Alpine 3.24.4 e Nginx 1.30.9 passou em `infrastructure`, `verify` e `visual`. A imagem passou no teste sem root e teve zero alertas altos ou críticos na varredura. |
+| [C40 · 51d1727](https://github.com/paduanton/naturally/actions/runs/49542413233) | Workflow aprovado. |
+| [C52 · 9de7fb4](https://github.com/paduanton/naturally/actions/runs/49794321865) | Contraste insuficiente durante a entrada da página em WebKit. Diagnóstico acima. |
 
 Em C39, o CI confirmou 312 testes unitários, 20 testes HTTP do mock, 11 jornadas
 com mock, 51 arquivos elegíveis na cobertura, 27 componentes e diretivas no catálogo
@@ -200,7 +222,7 @@ São 345 alterações em 342 arquivos distintos.
 
 ## Próximos passos e autorizações
 
-1. A autorização de 16/12 cobre os commits C41–C52 e o envio a `origin/master`.
+1. A autorização de 16/12 cobre os commits C41–C53 e o envio a `origin/master`.
    Publicação de imagens, provisionamento e deploy exigem autorização própria.
 2. Confirmar a situação do JWT legado com o proprietário. Manter o histórico intacto.
 3. Conferir os contratos implantados, em especial as operações de comunidade.
