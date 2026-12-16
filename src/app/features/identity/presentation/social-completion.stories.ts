@@ -38,3 +38,22 @@ const meta: Meta<SocialCompletionPage> = {
 };
 export default meta;
 export const MissingEmail: StoryObj<SocialCompletionPage> = {};
+export const VerifiedEmail: StoryObj<SocialCompletionPage> = {
+  decorators: [
+    applicationConfig({
+      providers: [
+        {
+          provide: IdentityAccountApi,
+          useValue: {
+            pending: async () => ({
+              provider: 'google',
+              email: 'cozinha@example.test',
+              email_verified: true,
+            }),
+            requestMailbox: async () => undefined,
+          },
+        },
+      ],
+    }),
+  ],
+};

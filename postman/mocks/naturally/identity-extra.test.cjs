@@ -82,6 +82,7 @@ test('mock: social enrollment needs mailbox proof and protects the last method o
   assert.equal((await request('/api/v1/auth/social/registration/email', 'POST', { email: input.email })).status, 202);
   const proof = (await request('/__mock/identity/mailbox')).body.data[0];
   assert.equal((await request('/api/v1/auth/social/registration/email/verify', 'POST', { token: proof.token })).status, 204);
+  assert.deepEqual((await request('/api/v1/auth/social/registration')).body.data, { provider: 'x', email: input.email, email_verified: true });
   assert.equal((await request('/api/v1/auth/social/registration', 'POST', input)).status, 201);
   const confirmation = await authorize(request, 'x', 'confirmation'); await callback(request, 'x', confirmation);
   const links = (await request('/api/v1/users/me/social-accounts')).body.data;

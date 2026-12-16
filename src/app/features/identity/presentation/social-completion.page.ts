@@ -42,20 +42,27 @@ import { AccountFormComponent, IdentityField } from './account-form.component';
       <p role="status">{{ message() }}</p>
     }
     @if (pending(); as registration) {
-      <p>
-        Complete os dados para criar sua conta Naturally. Usar o mesmo e-mail de outra conta não vincula os
-        acessos automaticamente.
-      </p>
-      <nat-account-form
-        formId="social-registration"
-        [fields]="fields"
-        [values]="{ email: registration.email || '' }"
-        [busy]="busy()"
-        [errors]="problem()?.fields || {}"
-        submitLabel="Criar minha conta"
-        (submitted)="complete($event)"
-      />
-      <details>
+      @if (registration.email_verified && registration.email) {
+        <p>
+          Complete os dados para criar sua conta Naturally. Para usar outro endereço, confirme-o primeiro.
+        </p>
+        <nat-account-form
+          formId="social-registration"
+          [fields]="fields"
+          [values]="{ email: registration.email || '' }"
+          [busy]="busy()"
+          [errors]="problem()?.fields || {}"
+          submitLabel="Criar minha conta"
+          (submitted)="complete($event)"
+        />
+      } @else {
+        <nat-outcome
+          kind="mail"
+          title="Confirme seu e-mail primeiro"
+          description="Envie o link para um endereço seu. Depois de confirmar, você poderá escolher seu nome de usuário."
+        />
+      }
+      <details [open]="!registration.email_verified">
         <summary>Confirmar ou alterar meu e-mail</summary>
         <p>
           Abra o link recebido neste mesmo navegador. Se sua conta já usa este e-mail, entre nela e vincule o
@@ -64,10 +71,14 @@ import { AccountFormComponent, IdentityField } from './account-form.component';
         <nat-account-form
           formId="social-mailbox"
           [fields]="emailFields"
+          [values]="{ email: registration.email || '' }"
           [busy]="busy() || gate.blocked()"
           submitLabel="Enviar confirmação"
           (submitted)="sendEmail($event['email'])"
         />
+        <button natButton tone="secondary" [disabled]="busy()" (click)="load()">
+          Já confirmei, consultar cadastro
+        </button>
       </details>
       <button natButton tone="secondary" [disabled]="busy()" (click)="cancel()">Cancelar cadastro</button>
     } @else if (!busy()) {
@@ -110,6 +121,8 @@ export class SocialCompletionPage {
   async load(): Promise<void> {
     if (this.busy()) return;
     this.busy.set(true);
+    this.pending.set(null);
+    this.message.set('');
     this.problem.set(null);
     try {
       if (this.mode === 'verify-email') {

@@ -355,10 +355,15 @@ describe('identity account journeys', () => {
     fixture.detectChanges();
     const page = fixture.componentInstance;
     expect(page.pending()).toEqual(pending);
-    expect(fixture.nativeElement.textContent).toContain('Complete os dados');
+    expect(fixture.nativeElement.textContent).toContain('Confirme seu e-mail primeiro');
     await page.sendEmail(account.email);
     expect(api['requestMailbox']).toHaveBeenCalledWith(account.email);
     expect(page.message()).toContain('instruções');
+    session.refresh.mockResolvedValueOnce({ status: 'guest' });
+    api['pending'].mockResolvedValueOnce({ ...pending, email: account.email, email_verified: true });
+    await page.load();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Complete os dados');
     await page.complete({ name: account.name, username: account.username, email: account.email });
     expect(api['completeRegistration']).toHaveBeenCalledWith({
       name: account.name,

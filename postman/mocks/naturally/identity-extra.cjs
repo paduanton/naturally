@@ -75,7 +75,9 @@ async function handleIdentityExtra({ req, res, url, body, session, context, send
     if (user) return fail(409, 'guest_required');
     const pending = session?.pendingSocial;
     if (!pending) return fail(401, 'pending_registration_required');
-    if (path === '/api/v1/auth/social/registration' && method === 'GET') return ok(200, { data: { provider: pending.provider, email: pending.email, email_verified: pending.email_verified } });
+    if (path === '/api/v1/auth/social/registration' && method === 'GET') return ok(200, {
+      data: { provider: pending.provider, email: pending.verifiedEmail ?? pending.email, email_verified: Boolean(pending.verifiedEmail) || pending.email_verified },
+    });
     if (path === '/api/v1/auth/social/registration' && method === 'DELETE') { if (!empty(body)) return fail(422, 'validation'); rotate(); return ok(204); }
     if (path === '/api/v1/auth/social/registration/email' && method === 'POST') {
       if (!check('MailboxEmailInput')) return fail(422, 'validation'); const token = random();

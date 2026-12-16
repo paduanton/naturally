@@ -443,6 +443,10 @@ describe('identity interactions through rendered controls', () => {
     input(fixture, 'social-mailbox-email', account.email);
     await submit(fixture, 'social-mailbox-email');
     expect(api['requestMailbox']).toHaveBeenCalledWith(account.email);
+    expect(fixture.nativeElement.querySelector('#social-registration-name')).toBeNull();
+    api['pending'].mockResolvedValueOnce({ provider: 'x', email: account.email, email_verified: true });
+    await click(fixture, 'Já confirmei, consultar cadastro');
+    expect(fixture.nativeElement.querySelector('#social-registration-email').value).toBe(account.email);
     input(fixture, 'social-registration-name', account.name);
     input(fixture, 'social-registration-username', account.username);
     input(fixture, 'social-registration-email', account.email);

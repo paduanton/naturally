@@ -1,4 +1,5 @@
-import { expect, test, type BrowserContext, type Page } from './operations';
+import { expect, test, type BrowserContext } from './operations';
+import { completePopup, manageMethods, restoreSocial, socialAccount } from './social-journeys';
 import { randomUUID } from 'node:crypto';
 
 /** Mock-target journeys. Provider traffic is intercepted before any external call. */
@@ -49,67 +50,16 @@ test('mock OAuth: popup enrollment, HttpOnly session, reload and existing-accoun
   await expect(page.getByRole('heading', { name: 'Olá, Pessoa social.' })).toBeVisible();
 });
 
-async function completePopup(page: Page, label: string) {
-  const opened = page.waitForEvent('popup');
-  await page.getByRole('button', { name: label, exact: true }).click();
-  const popup = await opened;
-  await expect.poll(() => popup.isClosed()).toBe(true);
-}
-
-async function socialAccount(page: Page, context: BrowserContext) {
-  await socialMock(context);
-  await page.goto('/auth/login');
-  await completePopup(page, 'Continuar com Google');
-  await page.getByLabel('Seu nome', { exact: true }).fill('Pessoa social');
-  await page.getByLabel('Nome de usuário', { exact: true }).fill('cozinhasocial');
-  await page.getByRole('button', { name: 'Criar minha conta', exact: true }).click();
-  await expect(page).toHaveURL(/\/account$/);
-}
-
-async function confirmSocial(page: Page) {
-  await page.getByText('Confirmar identidade para uma alteração').click();
-  await completePopup(page, 'Confirmar com Google');
-  await expect(page.getByText(/Identidade confirmada/)).toBeVisible();
-}
-
 test('mock OAuth: reautenticação, último acesso, vínculo e primeira senha', async ({ page, context }) => {
-  await socialAccount(page, context);
-  await page.goto('/settings/security');
-  await confirmSocial(page);
-  const google = page.getByRole('button', { name: 'Desvincular Google' });
-  const deny = page.waitForResponse(
-    (r) => r.request().method() === 'DELETE' && r.url().includes('/social-accounts/'),
-  );
-  await google.click();
-  expect((await deny).status()).toBe(409);
-  await expect(google).toBeVisible();
-  await completePopup(page, 'Vincular Facebook');
-  const facebook = page.getByRole('button', { name: 'Desvincular Facebook' });
-  await facebook.click();
-  await expect(facebook).toHaveCount(0);
-  await expect(google).toBeVisible();
-  await page.getByLabel(/Estou definindo a primeira senha/).check();
-  const password = randomUUID();
-  await page.getByLabel('Nova senha', { exact: true }).fill(password);
-  await page.getByLabel('Confirme a nova senha').fill(password);
-  await page.getByRole('button', { name: 'Definir primeira senha' }).click();
-  await expect(page).toHaveURL(/\/auth\/login$/);
-  await page.getByLabel('E-mail ou nome de usuário').fill('cozinhasocial');
-  await page.getByLabel('Senha', { exact: true }).fill(password);
-  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
-  await expect(page).toHaveURL(/\/account$/);
+  await socialMock(context);
+  await socialAccount(page, 'cozinhasocial');
+  await manageMethods(page, 'cozinhasocial');
 });
 
 test('mock OAuth: restauração pelo provedor já vinculado', async ({ page, context }) => {
-  await socialAccount(page, context);
-  await page.goto('/settings/profile');
-  await confirmSocial(page);
-  await page.getByRole('button', { name: 'Solicitar exclusão' }).click();
-  await page.getByRole('button', { name: 'Confirmar exclusão da conta' }).click();
-  await expect(page).toHaveURL(/\/auth\/login$/);
-  await page.goto('/auth/restore-account');
-  await completePopup(page, 'Restaurar com Google');
-  await expect(page.getByRole('heading', { name: 'Olá, Pessoa social.' })).toBeVisible();
+  await socialMock(context);
+  await socialAccount(page, 'cozinhasocial');
+  await restoreSocial(page);
 });
 
 test('mock OAuth: cancelar cadastro e verificar o e-mail ausente no retorno do X', async ({
@@ -123,7 +73,8 @@ test('mock OAuth: cancelar cadastro e verificar o e-mail ausente no retorno do X
   await expect(page).toHaveURL(/\/auth\/login$/);
   await completePopup(page, 'Continuar com X');
   const email = 'cozinha@example.test';
-  await page.getByText('Confirmar ou alterar meu e-mail').click();
+  await expect(page.getByText('Confirme seu e-mail primeiro')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Criar minha conta' })).toHaveCount(0);
   await page.locator('#social-mailbox-email').fill(email);
   await page.getByRole('button', { name: 'Enviar confirmação' }).click();
   await expect(page.getByText(/Se o envio estiver disponível/)).toBeVisible();
@@ -141,7 +92,7 @@ test('mock OAuth: cancelar cadastro e verificar o e-mail ausente no retorno do X
   expect(new URL(page.url()).hash.length).toBe(0);
   await page.getByLabel('Seu nome', { exact: true }).fill('Pessoa social');
   await page.getByLabel('Nome de usuário', { exact: true }).fill('cozinhasocial');
-  await page.locator('#social-registration-email').fill(email);
+  await expect(page.locator('#social-registration-email')).toHaveValue(email);
   await page.getByRole('button', { name: 'Criar minha conta' }).click();
   await expect(page).toHaveURL(/\/account$/);
 });
