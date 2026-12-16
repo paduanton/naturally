@@ -45,6 +45,8 @@ export class SocialAuthService {
   /** Must be invoked directly from a user gesture, before any await. */
   start(provider: Provider, purpose: OAuthPurpose = 'login'): Promise<SocialResult> {
     if (this.busy()) return Promise.reject(new Error('Uma autenticação já está em andamento.'));
+    const forAccount = purpose === 'confirm' || purpose === 'link';
+    const ownerId = forAccount ? this.session.account()?.id : undefined;
     this.fallback = { provider, purpose };
     this.fallbackAvailable.set(false);
     const popup = this.browser.open(
@@ -79,11 +81,13 @@ export class SocialAuthService {
         settled = true;
         cleanup();
         try {
-          const state = await this.session.refresh();
+          const state = forAccount ? await this.session.restore() : await this.session.refresh();
           if (state.status === 'unavailable') throw new Error('Não foi possível consultar a sessão.');
+          if (forAccount && (state.status !== 'authenticated' || ownerId !== state.account.id))
+            throw new Error('A conta mudou durante a autorização.');
           let result: SocialResult;
           if (state.status === 'authenticated')
-            result = { status: purpose === 'confirm' || purpose === 'link' ? 'confirmed' : 'authenticated' };
+            result = { status: forAccount ? 'confirmed' : 'authenticated' };
           else result = { status: 'registration', pending: await this.api.pending() };
           popup.postMessage({ type: 'naturally:oauth:ack' }, this.browser.location.origin);
           popup.close();

@@ -45,7 +45,11 @@ describe('social popup lifecycle', () => {
     removeEventListener: ReturnType<typeof vi.fn>;
   };
   let api: { authorization: ReturnType<typeof vi.fn>; pending: ReturnType<typeof vi.fn> };
-  let session: { refresh: ReturnType<typeof vi.fn> };
+  let session: {
+    refresh: ReturnType<typeof vi.fn>;
+    restore: ReturnType<typeof vi.fn>;
+    account: ReturnType<typeof vi.fn>;
+  };
   let publish: ReturnType<typeof vi.fn>;
   let listener: ((event: MessageEvent<unknown>) => void) | undefined;
   beforeEach(() => {
@@ -65,7 +69,11 @@ describe('social popup lifecycle', () => {
         .fn()
         .mockResolvedValue({ provider: 'google', email: 'ana@example.test', email_verified: true }),
     };
-    session = { refresh: vi.fn().mockResolvedValue({ status: 'authenticated' }) };
+    session = {
+      refresh: vi.fn().mockResolvedValue({ status: 'authenticated' }),
+      account: vi.fn().mockReturnValue({ id: 1 }),
+      restore: vi.fn().mockResolvedValue({ status: 'authenticated', account: { id: 1 } }),
+    };
     publish = vi.fn();
     TestBed.configureTestingModule({
       providers: [
@@ -130,6 +138,19 @@ describe('social popup lifecycle', () => {
       const result = service.start('google', purpose);
       complete({ data: { type: 'naturally:oauth:complete', token: 'untrusted' } });
       expect(await result).toEqual({ status: 'confirmed' });
+      expect(session.restore).toHaveBeenCalledOnce();
+      expect(session.refresh).not.toHaveBeenCalled();
+    },
+  );
+  it.each([{ status: 'guest' }, { status: 'authenticated', account: { id: 2 } }])(
+    'rejects account changes during social confirmation',
+    async (state) => {
+      session.restore.mockResolvedValueOnce(state);
+      const result = service.start('google', 'confirm');
+      complete();
+      await expect(result).rejects.toThrow('conta mudou');
+      expect(api.pending).not.toHaveBeenCalled();
+      expect(publish).not.toHaveBeenCalled();
     },
   );
   it('loads pending registration for a guest and handles unavailable session', async () => {
