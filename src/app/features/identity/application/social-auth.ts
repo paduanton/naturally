@@ -34,8 +34,13 @@ export class SocialAuthService {
   private readonly events = inject(SessionEvents);
   private readonly browser = inject(SOCIAL_WINDOW);
   readonly busy = signal(false);
-  readonly fallbackAvailable = signal(false);
-  private fallback: { provider: Provider; purpose: OAuthPurpose } | null = null;
+  private readonly fallback = signal<{ provider: Provider; purpose: OAuthPurpose; ownerId?: number } | null>(
+    null,
+  );
+  fallbackAvailable(purpose: OAuthPurpose = 'login'): boolean {
+    const attempt = this.fallback();
+    return attempt?.purpose === purpose && attempt.ownerId === this.session.account()?.id;
+  }
   private cancelPending: (() => void) | null = null;
 
   constructor() {
@@ -47,15 +52,15 @@ export class SocialAuthService {
     if (this.busy()) return Promise.reject(new Error('Uma autenticação já está em andamento.'));
     const forAccount = purpose === 'confirm' || purpose === 'link';
     const ownerId = forAccount ? this.session.account()?.id : undefined;
-    this.fallback = { provider, purpose };
-    this.fallbackAvailable.set(false);
+    const attempt = { provider, purpose, ownerId: this.session.account()?.id };
+    this.fallback.set(null);
     const popup = this.browser.open(
       'about:blank',
       `naturally-social-${crypto.randomUUID()}`,
       'popup,width=520,height=720',
     );
     if (!popup) {
-      this.fallbackAvailable.set(true);
+      this.fallback.set(attempt);
       return Promise.reject(new Error('O navegador bloqueou a janela. Você pode continuar nesta aba.'));
     }
     this.busy.set(true);
@@ -73,7 +78,7 @@ export class SocialAuthService {
         cleanup();
         this.busy.set(false);
         popup.close();
-        this.fallbackAvailable.set(true);
+        this.fallback.set(attempt);
         reject(error);
       };
       const complete = async () => {
@@ -130,14 +135,15 @@ export class SocialAuthService {
     });
   }
 
-  async continueInThisTab(): Promise<void> {
-    if (!this.fallback || this.busy()) return;
+  async continueInThisTab(purpose: OAuthPurpose = 'login'): Promise<void> {
+    const attempt = this.fallback();
+    if (!attempt || !this.fallbackAvailable(purpose) || this.busy()) return;
     this.busy.set(true);
     try {
-      const { provider, purpose } = this.fallback;
-      this.browser.location.assign(
-        validateAuthorizationUrl(await this.api.authorization(provider, purpose), provider).toString(),
-      );
+      const url = await this.api.authorization(attempt.provider, purpose);
+      if (!this.fallbackAvailable(purpose)) throw new Error('A conta mudou durante a autorização.');
+      this.browser.location.assign(validateAuthorizationUrl(url, attempt.provider).toString());
+      this.fallback.set(null);
     } finally {
       this.busy.set(false);
     }

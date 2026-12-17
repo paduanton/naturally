@@ -23,7 +23,7 @@ import { safeReturnUrl } from '../domain/account';
     @if (message()) {
       <nat-notice [message]="message()" />
     }
-    @if (social.fallbackAvailable()) {
+    @if (message() && social.fallbackAvailable(purpose())) {
       <button natButton tone="secondary" type="button" [disabled]="social.busy()" (click)="fallback()">
         Continuar nesta aba
       </button>
@@ -73,7 +73,7 @@ export class SocialButtonsComponent {
   }
   async fallback(): Promise<void> {
     try {
-      await this.social.continueInThisTab();
+      await this.social.continueInThisTab(this.purpose());
     } catch (error) {
       this.message.set(toApiProblem(error).message);
     }

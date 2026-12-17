@@ -207,6 +207,7 @@ describe('identity interactions through rendered controls', () => {
   it('invokes enabled social buttons and explicit fallback, including hidden providers', async () => {
     const fixture = TestBed.createComponent(SocialButtonsComponent);
     fixture.detectChanges();
+    social.start.mockRejectedValueOnce(new Error('blocked'));
     await click(fixture, 'Continuar com Google');
     expect(social.start).toHaveBeenCalledWith('google', 'login');
     social.fallbackAvailable.set(true);

@@ -38,4 +38,35 @@ const meta: Meta<SocialButtonsComponent> = {
 export default meta;
 export const Providers: StoryObj<SocialButtonsComponent> = {};
 export const Linking: StoryObj<SocialButtonsComponent> = { args: { purpose: 'link', label: 'Vincular' } };
+export const BlockedPopup: StoryObj<SocialButtonsComponent> = {
+  args: { providers: ['google'] },
+  decorators: [
+    applicationConfig({
+      providers: [
+        {
+          provide: SocialAuthService,
+          useValue: {
+            busy: signal(false),
+            fallbackAvailable: () => true,
+            start: async () => {
+              throw new Error('Popup bloqueado');
+            },
+            continueInThisTab: async () => undefined,
+          },
+        },
+      ],
+    }),
+  ],
+  play: async ({ canvasElement }) => {
+    canvasElement.querySelector('button')?.click();
+  },
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'A janela foi bloqueada. O usuário escolhe explicitamente se deseja sair da página. A story mantém a navegação local.',
+      },
+    },
+  },
+};
 export const NoProviders: StoryObj<SocialButtonsComponent> = { args: { providers: [] } };

@@ -16,7 +16,14 @@ async function socialMock(context: BrowserContext, denied = false) {
     expect(callback.origin).toBe('http://localhost:4200');
     callback.searchParams.set('state', authorization.searchParams.get('state')!);
     callback.searchParams.set(denied ? 'error' : 'code', denied ? 'access_denied' : 'synthetic-code');
-    await route.fulfill({ status: 302, headers: { location: callback.toString() }, body: '' });
+    // WebKit cannot fulfill an intercepted route with a synthetic 302.
+    // Let the simulated provider page navigate to the same callback in all engines.
+    const destination = callback.href.replaceAll('&', '&amp;').replaceAll('"', '&quot;');
+    await route.fulfill({
+      contentType: 'text/html',
+      headers: { 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' },
+      body: `<!doctype html><meta http-equiv="refresh" content="0;url=${destination}">`,
+    });
   });
 }
 
@@ -95,6 +102,35 @@ test('mock OAuth: cancelar cadastro e verificar o e-mail ausente no retorno do X
   await expect(page.locator('#social-registration-email')).toHaveValue(email);
   await page.getByRole('button', { name: 'Criar minha conta' }).click();
   await expect(page).toHaveURL(/\/account$/);
+});
+
+test('mock OAuth: voltar do cadastro preserva a rota privada e isola confirmação de vínculo', async ({
+  page,
+  context,
+}) => {
+  await socialMock(context);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/settings/security');
+  await page.getByRole('link', { name: 'Criar minha conta' }).click();
+  await completePopup(page, 'Continuar com Google');
+  await page.getByLabel('Seu nome', { exact: true }).fill('Pessoa social');
+  await page.getByLabel('Nome de usuário', { exact: true }).fill('cozinhasocial');
+  await page.getByRole('button', { name: 'Criar minha conta', exact: true }).click();
+  await expect(page).toHaveURL(/\/settings\/security$/);
+  await page.getByText('Confirmar identidade para uma alteração').click();
+  await page.evaluate(() => {
+    window.open = () => null;
+  });
+  await page.getByRole('button', { name: 'Confirmar com Google' }).click();
+  const fallback = page.getByRole('button', { name: 'Continuar nesta aba', exact: true });
+  await expect(fallback).toHaveCount(1);
+  await expect(page.locator('details').getByRole('button', { name: 'Continuar nesta aba' })).toBeVisible();
+  await page.getByRole('button', { name: 'Vincular Facebook' }).click();
+  await expect(fallback).toHaveCount(1);
+  await expect(page.locator('details').getByRole('button', { name: 'Continuar nesta aba' })).toHaveCount(0);
+  await page.locator('main').getByRole('link', { name: 'Minha conta' }).click();
+  await page.getByRole('link', { name: 'Editar perfil e contatos' }).click();
+  await expect(fallback).toHaveCount(0);
 });
 
 test('mock OAuth: blocked popup requires explicit same-tab continuation', async ({ page, context }) => {

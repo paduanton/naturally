@@ -222,6 +222,26 @@ describe('social popup lifecycle', () => {
     expect(popup.location.replace).not.toHaveBeenCalled();
     expect(browser.removeEventListener).toHaveBeenCalled();
   });
+  it('keeps a blocked link separate from login and expires it when the account changes', async () => {
+    browser.open.mockReturnValueOnce(null);
+    await expect(service.start('google', 'link')).rejects.toThrow();
+    expect(service.fallbackAvailable('link')).toBe(true);
+    expect(service.fallbackAvailable('confirm')).toBe(false);
+    expect(service.fallbackAvailable()).toBe(false);
+    await service.continueInThisTab();
+    session.account.mockReturnValue({ id: 2 });
+    await service.continueInThisTab('link');
+    expect(api.authorization).not.toHaveBeenCalled();
+    expect(browser.location.assign).not.toHaveBeenCalled();
+  });
+  it('does not leave the page if the account changes during fallback authorization', async () => {
+    browser.open.mockReturnValueOnce(null);
+    await expect(service.start('google', 'confirm')).rejects.toThrow();
+    const result = service.continueInThisTab('confirm');
+    session.account.mockReturnValue({ id: 2 });
+    await expect(result).rejects.toThrow('mudou');
+    expect(browser.location.assign).not.toHaveBeenCalled();
+  });
   it('releases busy state when fallback fails', async () => {
     browser.open.mockReturnValueOnce(null);
     await expect(service.start('google')).rejects.toThrow();
