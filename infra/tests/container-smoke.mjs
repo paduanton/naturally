@@ -1,7 +1,29 @@
 import { spawnSync } from 'node:child_process';
+import { resolve } from 'node:path';
 import assert from 'node:assert/strict';
 import { setTimeout } from 'node:timers/promises';
 const image = process.argv[2] ?? 'naturally:test';
+// Opt-in local preview. CI always tests the files packaged in its image.
+const local = process.argv.includes('--local-bundle');
+const mounts = local
+  ? [
+      ['dist/naturally/browser', '/usr/share/nginx/html'],
+      ['infra/nginx/nginx.conf', '/etc/nginx/nginx.conf'],
+      ['infra/nginx/security-headers.conf', '/etc/nginx/security-headers.conf'],
+    ].flatMap(([source, target]) => ['--mount', `type=bind,src=${resolve(source)},dst=${target},readonly`])
+  : [];
+const options = [
+  '--pull',
+  'never',
+  '--read-only',
+  '--cap-drop',
+  'ALL',
+  '--security-opt',
+  'no-new-privileges',
+  '--tmpfs',
+  '/tmp:rw,noexec,nosuid,size=16m',
+  ...mounts,
+];
 function docker(args) {
   const result = spawnSync('docker', args, { encoding: 'utf8' });
   if (result.status !== 0) throw new Error(result.stderr || result.error?.message || 'Docker failed');
@@ -9,13 +31,17 @@ function docker(args) {
 }
 let id;
 try {
-  docker(['run', '--rm', '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--tmpfs', '/tmp:rw,noexec,nosuid,size=16m', image, '-t']);
-  id = docker(['run', '--detach', '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--tmpfs', '/tmp:rw,noexec,nosuid,size=16m', '--publish', '127.0.0.1::8080', image]);
+  docker(['run', '--rm', ...options, image, '-t']);
+  id = docker(['run', '--detach', ...options, '--publish', '127.0.0.1::8080', image]);
   const binding = docker(['port', id, '8080/tcp']);
   const origin = `http://${binding}`;
   let ready = false;
   for (let attempt = 0; attempt < 20; attempt++) {
-    try { ready = (await fetch(`${origin}/health/live`)).ok; } catch { /* wait for the new container */ }
+    try {
+      ready = (await fetch(`${origin}/health/live`)).ok;
+    } catch {
+      /* wait for the new container */
+    }
     if (ready) break;
     await setTimeout(500);
   }
@@ -24,20 +50,53 @@ try {
   assert.equal(configResponse.status, 200);
   assert.match(configResponse.headers.get('cache-control'), /no-store/);
   assert.equal((await configResponse.json()).apiBasePath, '/api/v1');
-  for (const path of ['/auth/login', '/auth/complete', '/auth/social/complete', '/settings/security']) {
+  const index = await fetch(origin + '/index.html');
+  assert.equal(index.status, 200);
+  assert.match(index.headers.get('cache-control'), /no-cache/);
+  const html = await index.text();
+  for (const pattern of [/src="(main-[\w-]+\.js)"/, /href="(styles-[\w-]+\.css)"/]) {
+    const asset = html.match(pattern)?.[1];
+    assert.ok(asset, 'Expected a fingerprinted Angular entry point');
+    const response = await fetch(origin + '/' + asset);
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get('cache-control'), /immutable/);
+    assert.doesNotMatch(response.headers.get('content-type'), /text\/html/);
+  }
+  for (const path of [
+    '/auth/login',
+    '/auth/register',
+    '/auth/complete',
+    '/auth/email-verification',
+    '/auth/social/complete',
+    '/auth/social/verify-email',
+    '/auth/restore-account',
+    '/auth/reset-password',
+    '/settings/security',
+    '/settings/profile',
+    '/recipes/new',
+    '/favorites',
+  ]) {
     const response = await fetch(origin + path);
     assert.equal(response.status, 200, `SPA deep link ${path}`);
     assert.match(response.headers.get('content-type'), /text\/html/);
     assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
     assert.equal(response.headers.get('cross-origin-opener-policy'), 'same-origin-allow-popups');
     assert.match(response.headers.get('content-security-policy'), /script-src 'self'/);
+    assert.equal(response.headers.get('referrer-policy'), 'no-referrer');
+    assert.ok((await response.text()) === html, `SPA shell on ${path}`);
+  }
+  for (const path of ['/api/v1/auth/email/verify/1/placeholder', '/api/v1/auth/social/google/callback']) {
+    const boundary = await fetch(origin + path, { redirect: 'manual' });
+    assert.equal(boundary.status, 503, `Server callback stays out of SPA: ${path}`);
+    assert.match(boundary.headers.get('content-type'), /application\/problem\+json/);
   }
   const api = await fetch(`${origin}/api/v1/does-not-exist`);
   assert.equal(api.status, 503, 'Standalone image cannot pretend to be the BFF');
   assert.match(api.headers.get('content-type'), /application\/problem\+json/);
   assert.equal((await fetch(`${origin}/missing.js`)).status, 404, 'Missing assets cannot return index.html');
   assert.equal(docker(['exec', id, 'id', '-u']), '101');
-  console.log('Container smoke: health, runtime config, deep links, headers, API boundary and non-root passed.');
+  console.log(local ? 'Mounted local bundle passed.' : 'Packaged image passed.');
+  console.log('Health, runtime config, cache, deep links, headers, API boundary and non-root passed.');
 } finally {
   if (id) docker(['rm', '--force', id]);
 }
