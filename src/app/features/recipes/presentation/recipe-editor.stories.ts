@@ -1,10 +1,18 @@
 import { applicationConfig, Meta, StoryObj } from '@storybook/angular';
 import { contentProviders } from './recipe-card.stories';
 import { RecipeEditorPage } from './recipe-editor.page';
+import { SessionStore } from '../../identity/application/session-store';
 const meta: Meta<RecipeEditorPage> = {
   title: 'Recipes/Pages/Editor',
   component: RecipeEditorPage,
-  decorators: [applicationConfig({ providers: contentProviders() })],
+  decorators: [
+    applicationConfig({
+      providers: [
+        ...contentProviders(),
+        { provide: SessionStore, useValue: { account: () => ({ id: 10 }) } },
+      ],
+    }),
+  ],
   parameters: {
     docs: {
       description: {

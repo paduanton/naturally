@@ -120,6 +120,52 @@ describe('recipe DOM journeys', () => {
     await settle(fixture);
     expect(fixture.componentInstance.recipes()).toHaveLength(1);
   });
+  it('hides a draft without a session and only resumes for the same author', async () => {
+    const fixture = TestBed.createComponent(RecipeEditorPage);
+    const page = fixture.componentInstance;
+    await settle(fixture);
+    page.form.controls.title.setValue('Receita em edição');
+    page.form.markAsDirty();
+    account.set(null);
+    await settle(fixture);
+    expect(fixture.nativeElement.querySelector('form')).toBeNull();
+    account.set({ id: 2 });
+    await settle(fixture);
+    expect(fixture.nativeElement.querySelector('input[formControlName=title]').value).toBe(
+      'Receita em edição',
+    );
+    account.set({ id: 3 });
+    await settle(fixture);
+    expect(fixture.nativeElement.querySelector('form')).toBeNull();
+    expect(fixture.nativeElement.textContent).toContain('A conta mudou');
+    expect(page.hasUnsavedChanges()).toBe(false);
+    await page.save();
+    expect(api['create']).not.toHaveBeenCalled();
+  });
+  it.each(['create', 'ingredients', 'instructions', 'tags'])(
+    'stops saving if the session changes during %s',
+    async (stage) => {
+      const fixture = TestBed.createComponent(RecipeEditorPage);
+      await settle(fixture);
+      const page = fixture.componentInstance;
+      page.form.patchValue({
+        title: 'Arroz',
+        description: 'Almoço',
+        ingredients: [{ measure: '1 kg', description: 'Arroz' }],
+        instructions: [{ description: 'Cozinhe.' }],
+      });
+      const order = ['create', 'ingredients', 'instructions', 'tags'];
+      api[stage].mockImplementationOnce(async () => {
+        account.set({ id: 3 });
+        return recipe;
+      });
+      await page.save();
+      expect(api[stage]).toHaveBeenCalledOnce();
+      for (const next of order.slice(order.indexOf(stage) + 1)) expect(api[next]).not.toHaveBeenCalled();
+      expect(TestBed.inject(Router).navigate).not.toHaveBeenCalled();
+      expect(page.busy()).toBe(false);
+    },
+  );
   it('adds and removes editor fields and saves the filled form from the submit event', async () => {
     const fixture = TestBed.createComponent(RecipeEditorPage);
     await settle(fixture);

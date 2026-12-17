@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, signal } from '@angular/core';
+import { SessionStore } from '../../identity/application/session-store';
 import { AbstractControl, FormArray, FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
@@ -13,225 +14,244 @@ import { NoticeComponent } from '../../../shared/ui/molecules/notice.component';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [ReactiveFormsModule, RouterLink, ButtonDirective, NoticeComponent, RecipePreparationComponent],
   host: { '(window:beforeunload)': 'warnBeforeUnload($event)' },
-  template: `<section class="editor">
-    <a routerLink="/recipes">← Explorar receitas</a>
-    <p class="eyebrow">DA SUA COZINHA PARA A NOSSA MESA</p>
-    <h1>{{ id() ? 'Editar receita' : 'Compartilhar receita' }}</h1>
-    <p>
-      O salvamento acontece por etapas. Após a criação, a receita fica pública mesmo enquanto ingredientes e
-      preparo são salvos.
-    </p>
-    @if (loading()) {
-      <p role="status">Carregando receita…</p>
-    }
-    @if (problem(); as error) {
-      <nat-notice [message]="error.message" [reference]="error.correlationId" />
-    }
-    @if (completed().length) {
-      <p role="status">Etapas confirmadas: {{ completed().join(', ') }}.</p>
-    }
-    @if (id()) {
-      <p>
-        <a [routerLink]="['/recipes', id()]">Ver receita salva #{{ id() }}</a>
-      </p>
-    }
-    <form [formGroup]="form" (ngSubmit)="save()" novalidate>
-      <fieldset [disabled]="blocked()">
-        <legend>Sobre a receita</legend>
-        <label>Título<input formControlName="title" maxlength="255" required /></label
-        ><label
-          >Descrição<textarea formControlName="description" rows="3" maxlength="65535" required></textarea>
-        </label>
-        <div class="columns">
-          <label
-            >Tempo de preparo (minutos)<input
-              type="number"
-              formControlName="minutes"
-              min="0"
-              max="71582788"
-              step="1"
-              required /></label
-          ><label
-            >Porções<input
-              type="number"
-              formControlName="yields"
-              min="0.01"
-              max="999999.99"
-              step="0.01"
-              required /></label
-          ><label
-            >Categoria<select formControlName="category">
-              @for (category of categories; track category) {
-                <option [value]="category">{{ categoryNames[category] }}</option>
-              }
-            </select></label
-          ><label
-            >Refeição<select formControlName="meal_type">
-              @for (meal of meals; track meal) {
-                <option [value]="meal">{{ mealNames[meal] }}</option>
-              }
-            </select></label
-          ><label
-            >Custo<select formControlName="cost">
-              @for (value of [1, 2, 3, 4, 5]; track value) {
-                <option [ngValue]="value">{{ value }} / 5</option>
-              }
-            </select></label
-          ><label
-            >Dificuldade<select formControlName="complexity">
-              @for (value of [1, 2, 3, 4, 5]; track value) {
-                <option [ngValue]="value">{{ value }} / 5</option>
-              }
-            </select></label
-          >
-        </div>
-        <label
-          >Vídeo no YouTube (opcional)<input
-            type="url"
-            formControlName="youtube_video_url"
-            placeholder="https://www.youtube.com/watch?..."
-            maxlength="2048" /></label
-        ><label
-          >Observações (opcional)<textarea formControlName="notes" rows="3" maxlength="65535"></textarea>
-        </label>
-      </fieldset>
-      <fieldset [disabled]="blocked()">
-        <legend>Ingredientes</legend>
-        <div formArrayName="ingredients">
-          @for (group of ingredients.controls; track group; let i = $index) {
-            <div [formGroup]="group" class="ingredient">
-              <label
-                >Medida {{ i + 1
-                }}<input formControlName="measure" maxlength="100" required placeholder="1 xícara" /></label
-              ><label
-                >Ingrediente {{ i + 1 }}<input formControlName="description" required placeholder="arroz"
-              /></label>
-              <div class="actions">
-                <button
-                  type="button"
-                  [attr.aria-disabled]="$first"
-                  [attr.aria-label]="'Subir ingrediente ' + (i + 1)"
-                  (click)="move(ingredients, i, -1)"
-                >
-                  ↑
-                </button>
-                <button
-                  type="button"
-                  [attr.aria-disabled]="$last"
-                  [attr.aria-label]="'Descer ingrediente ' + (i + 1)"
-                  (click)="move(ingredients, i, 1)"
-                >
-                  ↓
-                </button>
-                <button
-                  type="button"
-                  (click)="ingredients.removeAt(i); form.markAsDirty()"
-                  [attr.aria-label]="'Remover ingrediente ' + (i + 1)"
-                >
-                  Remover
-                </button>
-              </div>
-            </div>
-          }
-        </div>
-        <button
-          natButton
-          tone="secondary"
-          type="button"
-          (click)="addIngredient()"
-          [disabled]="ingredients.length >= 100"
-        >
-          Adicionar ingrediente
-        </button>
-      </fieldset>
-      <fieldset [disabled]="blocked()">
-        <legend>Preparo</legend>
-        <div formArrayName="instructions">
-          @for (group of instructions.controls; track group; let i = $index) {
-            <div [formGroup]="group" class="instruction">
-              <label
-                >Passo {{ i + 1 }}<textarea formControlName="description" rows="3" required></textarea>
-              </label>
-              <div class="actions">
-                <button
-                  type="button"
-                  [attr.aria-disabled]="$first"
-                  [attr.aria-label]="'Subir passo ' + (i + 1)"
-                  (click)="move(instructions, i, -1)"
-                >
-                  ↑
-                </button>
-                <button
-                  type="button"
-                  [attr.aria-disabled]="$last"
-                  [attr.aria-label]="'Descer passo ' + (i + 1)"
-                  (click)="move(instructions, i, 1)"
-                >
-                  ↓
-                </button>
-                <button
-                  type="button"
-                  (click)="instructions.removeAt(i); form.markAsDirty()"
-                  [attr.aria-label]="'Remover passo ' + (i + 1)"
-                >
-                  Remover
-                </button>
-              </div>
-            </div>
-          }
-        </div>
-        <button
-          natButton
-          tone="secondary"
-          type="button"
-          (click)="addInstruction()"
-          [disabled]="instructions.length >= 100"
-        >
-          Adicionar passo</button
-        ><label
-          >Tags separadas por vírgula<input formControlName="tags" placeholder="caseiro, almoço, família"
-        /></label>
-      </fieldset>
-      @if (submitted() && form.invalid) {
-        <p role="alert">Confira os campos obrigatórios e os limites informados antes de salvar.</p>
-      }
-      <span class="cdk-visually-hidden" role="status">{{ moveNotice() }}</span>
-      <button
-        natButton
-        tone="secondary"
-        type="button"
-        [disabled]="blocked()"
-        aria-haspopup="dialog"
-        (click)="showPreview(preview)"
-      >
-        Prévia da receita
-      </button>
-      <button natButton type="submit" [disabled]="blocked()">
-        {{ busy() ? 'Salvando por etapas…' : id() ? 'Salvar alterações' : 'Criar e salvar receita' }}
-      </button>
-    </form>
-    <dialog #preview aria-label="Prévia da receita" (close)="previewData.set(null)">
-      <button natButton tone="secondary" type="button" (click)="preview.close()">Voltar à edição</button>
-      @if (previewData(); as data) {
-        <p class="eyebrow">
-          PRÉVIA LOCAL · {{ mealNames[data.meal_type] }} · {{ categoryNames[data.category] }}
-        </p>
-        <h2>{{ data.title || 'Receita sem título' }}</h2>
-        <p>{{ data.description }}</p>
+  template: `@if (sameAuthor()) {
+      <section class="editor">
+        <a routerLink="/recipes">← Explorar receitas</a>
+        <p class="eyebrow">DA SUA COZINHA PARA A NOSSA MESA</p>
+        <h1>{{ id() ? 'Editar receita' : 'Compartilhar receita' }}</h1>
         <p>
-          {{ data.time }} · {{ data.servings }} · Custo {{ data.cost }}/5 · Dificuldade
-          {{ data.complexity }}/5
+          O salvamento acontece por etapas. Após a criação, a receita fica pública mesmo enquanto ingredientes
+          e preparo são salvos.
         </p>
-        <nat-recipe-preparation [recipe]="data" />
-        @if (data.notes) {
-          <p class="notes">{{ data.notes }}</p>
+        @if (loading()) {
+          <p role="status">Carregando receita…</p>
         }
-        @if (data.tags) {
-          <p>Tags · {{ data.tags }}</p>
+        @if (problem(); as error) {
+          <nat-notice [message]="error.message" [reference]="error.correlationId" />
         }
-      }
-    </dialog>
-  </section>`,
+        @if (completed().length) {
+          <p role="status">Etapas confirmadas: {{ completed().join(', ') }}.</p>
+        }
+        @if (id()) {
+          <p>
+            <a [routerLink]="['/recipes', id()]">Ver receita salva #{{ id() }}</a>
+          </p>
+        }
+        <form [formGroup]="form" (ngSubmit)="save()" novalidate>
+          <fieldset [disabled]="blocked()">
+            <legend>Sobre a receita</legend>
+            <label>Título<input formControlName="title" maxlength="255" required /></label
+            ><label
+              >Descrição<textarea
+                formControlName="description"
+                rows="3"
+                maxlength="65535"
+                required
+              ></textarea>
+            </label>
+            <div class="columns">
+              <label
+                >Tempo de preparo (minutos)<input
+                  type="number"
+                  formControlName="minutes"
+                  min="0"
+                  max="71582788"
+                  step="1"
+                  required /></label
+              ><label
+                >Porções<input
+                  type="number"
+                  formControlName="yields"
+                  min="0.01"
+                  max="999999.99"
+                  step="0.01"
+                  required /></label
+              ><label
+                >Categoria<select formControlName="category">
+                  @for (category of categories; track category) {
+                    <option [value]="category">{{ categoryNames[category] }}</option>
+                  }
+                </select></label
+              ><label
+                >Refeição<select formControlName="meal_type">
+                  @for (meal of meals; track meal) {
+                    <option [value]="meal">{{ mealNames[meal] }}</option>
+                  }
+                </select></label
+              ><label
+                >Custo<select formControlName="cost">
+                  @for (value of [1, 2, 3, 4, 5]; track value) {
+                    <option [ngValue]="value">{{ value }} / 5</option>
+                  }
+                </select></label
+              ><label
+                >Dificuldade<select formControlName="complexity">
+                  @for (value of [1, 2, 3, 4, 5]; track value) {
+                    <option [ngValue]="value">{{ value }} / 5</option>
+                  }
+                </select></label
+              >
+            </div>
+            <label
+              >Vídeo no YouTube (opcional)<input
+                type="url"
+                formControlName="youtube_video_url"
+                placeholder="https://www.youtube.com/watch?..."
+                maxlength="2048" /></label
+            ><label
+              >Observações (opcional)<textarea formControlName="notes" rows="3" maxlength="65535"></textarea>
+            </label>
+          </fieldset>
+          <fieldset [disabled]="blocked()">
+            <legend>Ingredientes</legend>
+            <div formArrayName="ingredients">
+              @for (group of ingredients.controls; track group; let i = $index) {
+                <div [formGroup]="group" class="ingredient">
+                  <label
+                    >Medida {{ i + 1
+                    }}<input
+                      formControlName="measure"
+                      maxlength="100"
+                      required
+                      placeholder="1 xícara" /></label
+                  ><label
+                    >Ingrediente {{ i + 1 }}<input formControlName="description" required placeholder="arroz"
+                  /></label>
+                  <div class="actions">
+                    <button
+                      type="button"
+                      [attr.aria-disabled]="$first"
+                      [attr.aria-label]="'Subir ingrediente ' + (i + 1)"
+                      (click)="move(ingredients, i, -1)"
+                    >
+                      ↑
+                    </button>
+                    <button
+                      type="button"
+                      [attr.aria-disabled]="$last"
+                      [attr.aria-label]="'Descer ingrediente ' + (i + 1)"
+                      (click)="move(ingredients, i, 1)"
+                    >
+                      ↓
+                    </button>
+                    <button
+                      type="button"
+                      (click)="ingredients.removeAt(i); form.markAsDirty()"
+                      [attr.aria-label]="'Remover ingrediente ' + (i + 1)"
+                    >
+                      Remover
+                    </button>
+                  </div>
+                </div>
+              }
+            </div>
+            <button
+              natButton
+              tone="secondary"
+              type="button"
+              (click)="addIngredient()"
+              [disabled]="ingredients.length >= 100"
+            >
+              Adicionar ingrediente
+            </button>
+          </fieldset>
+          <fieldset [disabled]="blocked()">
+            <legend>Preparo</legend>
+            <div formArrayName="instructions">
+              @for (group of instructions.controls; track group; let i = $index) {
+                <div [formGroup]="group" class="instruction">
+                  <label
+                    >Passo {{ i + 1 }}<textarea formControlName="description" rows="3" required></textarea>
+                  </label>
+                  <div class="actions">
+                    <button
+                      type="button"
+                      [attr.aria-disabled]="$first"
+                      [attr.aria-label]="'Subir passo ' + (i + 1)"
+                      (click)="move(instructions, i, -1)"
+                    >
+                      ↑
+                    </button>
+                    <button
+                      type="button"
+                      [attr.aria-disabled]="$last"
+                      [attr.aria-label]="'Descer passo ' + (i + 1)"
+                      (click)="move(instructions, i, 1)"
+                    >
+                      ↓
+                    </button>
+                    <button
+                      type="button"
+                      (click)="instructions.removeAt(i); form.markAsDirty()"
+                      [attr.aria-label]="'Remover passo ' + (i + 1)"
+                    >
+                      Remover
+                    </button>
+                  </div>
+                </div>
+              }
+            </div>
+            <button
+              natButton
+              tone="secondary"
+              type="button"
+              (click)="addInstruction()"
+              [disabled]="instructions.length >= 100"
+            >
+              Adicionar passo</button
+            ><label
+              >Tags separadas por vírgula<input formControlName="tags" placeholder="caseiro, almoço, família"
+            /></label>
+          </fieldset>
+          @if (submitted() && form.invalid) {
+            <p role="alert">Confira os campos obrigatórios e os limites informados antes de salvar.</p>
+          }
+          <span class="cdk-visually-hidden" role="status">{{ moveNotice() }}</span>
+          <button
+            natButton
+            tone="secondary"
+            type="button"
+            [disabled]="blocked()"
+            aria-haspopup="dialog"
+            (click)="showPreview(preview)"
+          >
+            Prévia da receita
+          </button>
+          <button natButton type="submit" [disabled]="blocked()">
+            {{ busy() ? 'Salvando por etapas…' : id() ? 'Salvar alterações' : 'Criar e salvar receita' }}
+          </button>
+        </form>
+        <dialog #preview aria-label="Prévia da receita" (close)="previewData.set(null)">
+          <button natButton tone="secondary" type="button" (click)="preview.close()">Voltar à edição</button>
+          @if (previewData(); as data) {
+            <p class="eyebrow">
+              PRÉVIA LOCAL · {{ mealNames[data.meal_type] }} · {{ categoryNames[data.category] }}
+            </p>
+            <h2>{{ data.title || 'Receita sem título' }}</h2>
+            <p>{{ data.description }}</p>
+            <p>
+              {{ data.time }} · {{ data.servings }} · Custo {{ data.cost }}/5 · Dificuldade
+              {{ data.complexity }}/5
+            </p>
+            <nat-recipe-preparation [recipe]="data" />
+            @if (data.notes) {
+              <p class="notes">{{ data.notes }}</p>
+            }
+            @if (data.tags) {
+              <p>Tags · {{ data.tags }}</p>
+            }
+          }
+        </dialog>
+      </section>
+    } @else if (activeId()) {
+      <section class="editor">
+        <h1>A conta mudou</h1>
+        <p role="status">
+          A edição anterior foi interrompida. Confira as etapas já salvas na conta original.
+        </p>
+        <a routerLink="/recipes">Voltar às receitas</a>
+      </section>
+    }`,
   styles: `
     .editor {
       max-width: 850px;
@@ -349,6 +369,11 @@ import { NoticeComponent } from '../../../shared/ui/molecules/notice.component';
   `,
 })
 export class RecipeEditorPage {
+  private readonly session = inject(SessionStore);
+  private readonly lifetime = inject(DestroyRef);
+  readonly activeId = computed(() => this.session.account()?.id);
+  private readonly authorId = this.activeId();
+  readonly sameAuthor = computed(() => !!this.authorId && this.activeId() === this.authorId);
   private readonly api = inject(RecipeApi);
   private readonly router = inject(Router);
   private readonly fb = inject(FormBuilder).nonNullable;
@@ -356,7 +381,7 @@ export class RecipeEditorPage {
   readonly busy = signal(false);
   readonly loading = signal(false);
   private readonly loadFailed = signal(false);
-  readonly blocked = computed(() => this.busy() || this.loading() || this.loadFailed());
+  readonly blocked = computed(() => !this.sameAuthor() || this.busy() || this.loading() || this.loadFailed());
   readonly moveNotice = signal('');
   readonly submitted = signal(false);
   readonly problem = signal<ApiProblem | null>(null);
@@ -464,7 +489,7 @@ export class RecipeEditorPage {
     }
   }
   hasUnsavedChanges(): boolean {
-    return this.busy() || this.form.dirty;
+    return this.sameAuthor() && (this.busy() || this.form.dirty);
   }
   async save(): Promise<void> {
     if (this.blocked()) return;
@@ -504,12 +529,16 @@ export class RecipeEditorPage {
       const recipe = id ? await this.api.update(id, input) : await this.api.create(input);
       this.id.set(recipe.id);
       this.completed.set(['informações']);
+      if (!this.canContinue()) return;
       await this.api.ingredients(recipe.id, value.ingredients);
       this.completed.update((steps) => [...steps, 'ingredientes']);
+      if (!this.canContinue()) return;
       await this.api.instructions(recipe.id, value.instructions);
       this.completed.update((steps) => [...steps, 'preparo']);
+      if (!this.canContinue()) return;
       await this.api.tags(recipe.id, tags);
       this.completed.update((steps) => [...steps, 'tags']);
+      if (!this.canContinue()) return;
       this.form.markAsPristine();
       this.busy.set(false);
       await this.router.navigate(['/recipes', recipe.id]);
@@ -519,5 +548,8 @@ export class RecipeEditorPage {
     } finally {
       this.busy.set(false);
     }
+  }
+  private canContinue(): boolean {
+    return !this.lifetime.destroyed && this.sameAuthor();
   }
 }

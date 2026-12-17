@@ -5,6 +5,7 @@ import { RecipePreparationComponent } from '../app/features/recipes/presentation
 import { RecipeEditorPage } from '../app/features/recipes/presentation/recipe-editor.page';
 import { RecipeDirectoryPage } from '../app/features/recipes/presentation/recipe-directory.page';
 import { RecipeApi } from '../app/features/recipes/data-access/recipe-api';
+import { SessionStore } from '../app/features/identity/application/session-store';
 
 describe('preparation checklist', () => {
   it('marks ingredients and steps independently, supports easier reading and clears the list for a different recipe', () => {
@@ -61,6 +62,7 @@ describe('recipe editing and discovery', () => {
       providers: [
         provideRouter([]),
         { provide: RecipeApi, useValue: api },
+        { provide: SessionStore, useValue: { account: () => ({ id: 2 }) } },
         {
           provide: ActivatedRoute,
           useValue: { queryParamMap: route, snapshot: { paramMap: convertToParamMap({}) } },
