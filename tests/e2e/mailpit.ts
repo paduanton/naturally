@@ -1,18 +1,57 @@
 import { expect } from './operations';
 const origin = 'http://localhost:4200';
+const mailpit = 'http://127.0.0.1:8025/api/v1';
+
+async function inbox(email: string) {
+  if (!/^[a-z0-9-]+@example\.test$/i.test(email)) throw new Error('Use a conta sintética do teste.');
+  const search = await fetch(mailpit + '/search?query=' + encodeURIComponent('to:' + email));
+  const { messages } = await search.json();
+  return messages.filter((message: { To: { Address: string }[] }) =>
+    message.To.some((to) => to.Address === email),
+  );
+}
+
+const subjects = {
+  password: 'Suas credenciais foram atualizadas no Naturally',
+  email: 'Seu e-mail foi alterado no Naturally',
+  restored: 'Sua conta foi restaurada no Naturally',
+};
+
+// A welcome message and a security notice share the login URL. Check the kind,
+// exact audience and absence of proofs without printing the message on failure.
+export async function expectNotice(email: string, kind: keyof typeof subjects, nextEmail?: string) {
+  await expect
+    .poll(
+      async () => {
+        const notices = (await inbox(email)).filter(
+          (entry: { Subject: string }) => entry.Subject === subjects[kind],
+        );
+        if (notices.length !== 1) return false;
+        const notice = notices[0];
+        if (notice.To.length !== 1 || notice.Cc?.length || notice.Bcc?.length) return false;
+        const { HTML } = await (await fetch(mailpit + '/message/' + notice.ID)).json();
+        const links = Array.from((HTML as string).matchAll(/href="([^"]+)"/g), (match) => match[1]);
+        return (
+          links.length === 1 &&
+          links[0] === origin + '/auth/login' &&
+          !HTML.includes(email) &&
+          !(nextEmail && HTML.includes(nextEmail)) &&
+          !/(token|signature)=/i.test(HTML)
+        );
+      },
+      { timeout: 30000, message: 'Conferir o aviso privado de segurança no Mailpit' },
+    )
+    .toBe(true);
+}
 
 // Read only mail addressed to this synthetic account. Do not persist links or
 // include proofs, request bodies, cookie values or full URLs in assertions.
 export async function mailLink(email: string, path: string) {
-  const mailpit = 'http://127.0.0.1:8025/api/v1';
   let href = '';
   await expect
     .poll(
       async () => {
-        const search = await fetch(mailpit + '/search?query=' + encodeURIComponent('to:' + email));
-        const { messages } = await search.json();
-        for (const message of messages) {
-          if (!message.To.some((to: { Address: string }) => to.Address === email)) continue;
+        for (const message of await inbox(email)) {
           const { HTML } = await (await fetch(mailpit + '/message/' + message.ID)).json();
           for (const match of HTML.matchAll(/href="([^"]+)"/g)) {
             const url = URL.parse(match[1].replaceAll('&amp;', '&'));

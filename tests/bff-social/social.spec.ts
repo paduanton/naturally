@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { test, expect } from '../e2e/operations';
-import { mailLink } from '../e2e/mailpit';
+import { expectNotice, mailLink } from '../e2e/mailpit';
 import { completePopup, manageMethods, restoreSocial, socialAccount } from '../e2e/social-journeys';
 
 const origin = 'http://localhost:4200';
@@ -91,9 +91,12 @@ test('BFF com Socialite · Google, restauração, confirmação, vínculo Facebo
   await expect(page).toHaveURL(/\/auth\/login$/);
   await completePopup(page, 'Continuar com Google');
   await expect(page.getByText(name, { exact: true })).toBeVisible();
+  const mailbox = await page.getByText(/^[a-f0-9]{32}@example\.test$/).innerText();
   await restoreSocial(page);
+  await expectNotice(mailbox, 'restored');
   await expect(page.getByText(name, { exact: true })).toBeVisible();
   await manageMethods(page, name);
+  await expectNotice(mailbox, 'password');
   await expect(page.getByText(name, { exact: true })).toBeVisible();
 });
 

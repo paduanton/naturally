@@ -1,5 +1,5 @@
 import { expect, test, type Page } from './operations';
-import { mailLink } from './mailpit';
+import { expectNotice, mailLink } from './mailpit';
 import { randomUUID, randomInt } from 'node:crypto';
 
 const origin = 'http://localhost:4200';
@@ -79,8 +79,9 @@ test('BFF isolado · perfil, telefones e revogação entre navegadores', async (
     await expect(page.getByText('Outra sessão', { exact: true })).toBeVisible();
     await write(page, 'Encerrar', 'DELETE', /\/auth\/sessions\/[a-f0-9]{64}$/);
     await expect(page.getByText('Outra sessão', { exact: true })).toHaveCount(0);
-    await other.reload();
-    await expect(other).toHaveURL(/\/auth\/login\?returnUrl=/);
+    await other.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await expect(other.getByRole('link', { name: 'Retomar acesso' })).toBeVisible();
+    await expect(other.getByText('Pessoa da horta', { exact: false })).toHaveCount(0);
     await login(other, username, password);
     await write(page, 'Encerrar outras sessões', 'DELETE', /\/auth\/sessions\/others$/);
     await other.reload();
@@ -133,11 +134,15 @@ test('BFF isolado · link assinado, consulta de e-mail e recuperação pelo Mail
   await page.getByLabel('Nova senha', { exact: true }).fill(password);
   await page.getByLabel('Confirme a nova senha').fill(password);
   await write(page, 'Salvar nova senha', 'POST', /\/auth\/password\/reset$/);
+  await expectNotice(email, 'password');
   await login(page, username, password);
 });
 
 test('BFF isolado · senha e e-mail novos encerram sessões e exigem novo login', async ({ page }) => {
-  const { username, password } = await register(page);
+  const { username, password, email: previous } = await register(page);
+  const secondTab = await page.context().newPage();
+  await secondTab.goto('/account');
+  await expect(secondTab.getByText(previous, { exact: true })).toBeVisible();
   await page.goto('/settings/security');
   await confirm(page, password);
   const next = randomUUID();
@@ -145,6 +150,10 @@ test('BFF isolado · senha e e-mail novos encerram sessões e exigem novo login'
   await page.getByLabel('Confirme a nova senha', { exact: true }).fill(next);
   await write(page, 'Alterar senha', 'PUT', /\/auth\/password$/);
   await expect(page).toHaveURL(/auth\/login/);
+  await expect(secondTab.getByRole('link', { name: 'Retomar acesso' })).toBeVisible();
+  await expect(secondTab.getByText(previous, { exact: true })).toHaveCount(0);
+  await secondTab.close();
+  await expectNotice(previous, 'password');
   await login(page, username, next);
   await page.goto('/settings/profile');
   await confirm(page, next);
@@ -152,6 +161,8 @@ test('BFF isolado · senha e e-mail novos encerram sessões e exigem novo login'
   await page.getByLabel('Novo e-mail', { exact: true }).fill(email);
   await write(page, 'Alterar e-mail', 'PUT', /\/users\/me\/email$/);
   await expect(page).toHaveURL(/auth\/login/);
+  await expectNotice(previous, 'email', email);
+  await mailLink(email, '/api/v1/auth/email/verify/');
   await login(page, email, next);
   await expect(page.getByRole('link', { name: 'Confirmar meu e-mail' })).toBeVisible();
 });
@@ -175,6 +186,7 @@ test('BFF isolado · exclusão e restauração da própria conta descartável pe
   await page.getByLabel('Confirme a nova senha', { exact: true }).fill(next);
   await write(page, 'Salvar nova senha', 'POST', /\/auth\/account\/restore$/);
   await expect(page.getByText('Conta restaurada', { exact: true })).toBeVisible();
+  await expectNotice(email, 'restored');
   await login(page, username, next);
 });
 
@@ -204,6 +216,31 @@ async function galleryCycle(page: Page) {
   await write(page, 'Confirmar remoção', 'DELETE', /\/images\/\d+$/);
   await expect(gallery.getByAltText('Arroz no prato')).toHaveCount(0);
 }
+
+test('BFF isolado · editor separa contas quando outra aba encerra a sessão', async ({ page, context }) => {
+  await register(page);
+  await page.goto('/recipes/new');
+  const title = page.getByLabel('Título', { exact: true });
+  await title.fill('Texto ainda não publicado');
+  let writes = 0;
+  page.on('request', (request) => {
+    if (request.method() !== 'GET' && new URL(request.url()).pathname.startsWith('/api/v1/recipes')) writes++;
+  });
+  const other = await context.newPage();
+  await other.goto('/account');
+  await other.getByRole('button', { name: 'Sair da conta' }).click();
+  await expect(other).toHaveURL(/\/auth\/login$/);
+  await expect(page.getByRole('link', { name: 'Retomar acesso' })).toBeVisible();
+  await expect(title).toHaveCount(0);
+  await register(other);
+  await expect(page.getByRole('heading', { name: 'A conta mudou' })).toBeVisible();
+  await expect(title).toHaveCount(0);
+  await page.getByRole('link', { name: 'Voltar às receitas' }).click();
+  await page.getByRole('navigation').getByRole('link', { name: 'Compartilhar receita' }).click();
+  await expect(title).toHaveValue('');
+  expect(writes).toBe(0);
+  await other.close();
+});
 
 test('BFF isolado · galeria do perfil, diretório, seguir, relações e contato', async ({
   page,
