@@ -149,7 +149,7 @@ export class SocialCompletionPage {
         email: values['email'],
       });
       this.pending.set(null);
-      if ((await this.session.refresh()).status === 'authenticated')
+      if ((await this.session.refresh({ notifyTabs: true })).status === 'authenticated')
         await this.router.navigateByUrl(this.destination);
       else this.message.set('Cadastro enviado. Consulte sua sessão antes de continuar.');
     });

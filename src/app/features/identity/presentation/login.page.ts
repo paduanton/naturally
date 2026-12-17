@@ -67,7 +67,12 @@ import { unicodeLength } from '../application/unicode-length';
     </form>
     <p><a routerLink="/auth/forgot-password">Esqueci minha senha</a></p>
     <nat-social-buttons [returnUrl]="returnUrl" />
-    <p class="form-footer">Ainda não tem conta? <a routerLink="/auth/register">Criar minha conta</a></p>
+    <p class="form-footer">
+      Ainda não tem conta?
+      <a routerLink="/auth/register" [queryParams]="returnUrl === '/account' ? null : { returnUrl }"
+        >Criar minha conta</a
+      >
+    </p>
   </nat-auth-layout>`,
 })
 export class LoginPage {

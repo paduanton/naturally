@@ -46,7 +46,8 @@ import { SocialButtonsComponent } from './social-buttons.component';
         <section class="panel">
           <h2>Sua senha</h2>
           <p>
-            A senha é uma opção de acesso. O servidor verifica se a conta permite criar ou alterar uma senha.
+            Ao definir ou alterar sua senha, as sessões anteriores serão encerradas. Você receberá um aviso de
+            segurança por e-mail.
           </p>
           <label class="choice"
             ><input type="checkbox" [checked]="establish()" (change)="establish.set(!establish())" /> Estou
@@ -73,7 +74,7 @@ import { SocialButtonsComponent } from './social-buttons.component';
                 <li>
                   <div>
                     <strong>{{ entry.current ? 'Esta sessão' : 'Outra sessão' }}</strong><br /><span
-                      >Última atividade: {{ entry.last_seen_at | date: 'short' }}</span
+                      >Última atividade: {{ entry.last_seen_at | date: 'dd/MM/yyyy, HH:mm' }}</span
                     >
                   </div>
                   <button natButton tone="secondary" [disabled]="busy()" (click)="revoke(entry.reference)">
@@ -176,8 +177,29 @@ import { SocialButtonsComponent } from './social-buttons.component';
       align-items: center;
     }
     .choice input {
-      width: 20px;
+      flex: 0 0 20px;
       min-height: 20px;
+    }
+    @media (max-width: 32rem) {
+      .actions {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.6rem;
+      }
+      .actions span {
+        grid-area: 1 / 1 / 2 / -1;
+        text-align: center;
+      }
+      .actions button {
+        padding-inline: 0.4rem;
+      }
+      .panel,
+      details {
+        padding: 1rem;
+      }
+      h1 {
+        font-size: clamp(1.8rem, 9vw, 2.4rem);
+      }
     }
     summary {
       cursor: pointer;
@@ -259,7 +281,7 @@ export class SecurityPage {
     });
   }
   private async afterSensitiveChange(): Promise<void> {
-    const state = await this.session.refresh();
+    const state = await this.session.refresh({ notifyTabs: true });
     if (state.status === 'guest') await this.router.navigateByUrl('/auth/login');
     else if (state.status === 'authenticated') await this.load();
     else throw new Error('Session unavailable');

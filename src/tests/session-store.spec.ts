@@ -42,6 +42,17 @@ describe('session lifecycle', () => {
     });
     store = TestBed.inject(SessionStore);
   });
+  it('signals confirmed changes to other tabs without broadcasting reads or credentials', async () => {
+    await store.refresh();
+    expect(events.publish).not.toHaveBeenCalled();
+    api.me.mockRejectedValueOnce(new HttpErrorResponse({ status: 401 }));
+    await store.refresh({ notifyTabs: true });
+    expect(store.account()).toBeNull();
+    expect(events.publish).toHaveBeenCalledWith();
+    events.changes.next();
+    await store.restore();
+    expect(events.publish).toHaveBeenCalledOnce();
+  });
   it('restores exclusively from me and deduplicates concurrent reads', async () => {
     expect(store.state().status).toBe('initializing');
     expect(store.account()).toBeNull();

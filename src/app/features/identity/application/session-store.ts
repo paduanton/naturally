@@ -51,8 +51,10 @@ export class SessionStore {
     await this.api.login(login, password);
     return this.afterAuthentication();
   }
-  refresh(): Promise<SessionState> {
+  refresh({ notifyTabs = false } = {}): Promise<SessionState> {
     this.invalidate();
+    // Only a confirmed mutation should cause other tabs to re-read their session.
+    if (notifyTabs) this.events.publish();
     return this.restore();
   }
   async register(input: Registration): Promise<SessionState> {

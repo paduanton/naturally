@@ -365,6 +365,7 @@ describe('identity account journeys', () => {
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('Complete os dados');
     await page.complete({ name: account.name, username: account.username, email: account.email });
+    expect(session.refresh).toHaveBeenLastCalledWith({ notifyTabs: true });
     expect(api['completeRegistration']).toHaveBeenCalledWith({
       name: account.name,
       username: account.username,

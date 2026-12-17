@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { safeReturnUrl } from '../domain/account';
 import { ApiProblem, toApiProblem } from '../../../core/api-problem';
 import { ButtonDirective } from '../../../shared/ui/atoms/button.directive';
 import { FieldComponent } from '../../../shared/ui/molecules/field.component';
@@ -53,14 +54,18 @@ import { unicodeLength } from '../application/unicode-length';
         {{ busy() ? 'Criando conta…' : 'Criar conta' }}
       </button>
     </form>
-    <nat-social-buttons />
-    <p class="form-footer">Já tem uma conta? <a routerLink="/auth/login">Entrar</a></p>
+    <nat-social-buttons [returnUrl]="returnUrl" />
+    <p class="form-footer">
+      Já tem uma conta?
+      <a routerLink="/auth/login" [queryParams]="returnUrl === '/account' ? null : { returnUrl }">Entrar</a>
+    </p>
   </nat-auth-layout>`,
 })
 export class RegisterPage {
   readonly retryGate = inject(RetryGate);
   private readonly session = inject(SessionStore);
   private readonly router = inject(Router);
+  readonly returnUrl = safeReturnUrl(inject(ActivatedRoute).snapshot.queryParamMap.get('returnUrl'));
   readonly busy = signal(false);
   readonly problem = signal<ApiProblem | null>(null);
   readonly form = inject(FormBuilder).nonNullable.group({
@@ -133,7 +138,7 @@ export class RegisterPage {
       const state = await this.session.register(this.form.getRawValue());
       this.form.controls.password.reset();
       this.form.controls.password_confirmation.reset();
-      if (state.status === 'authenticated') await this.router.navigateByUrl('/account');
+      if (state.status === 'authenticated') await this.router.navigateByUrl(this.returnUrl);
       else this.problem.set(toApiProblem(new Error('Session unavailable')));
     } catch (error) {
       const problem = toApiProblem(error);

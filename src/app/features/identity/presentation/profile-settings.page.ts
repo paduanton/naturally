@@ -57,7 +57,10 @@ import { ReauthenticationComponent } from './reauthentication.component';
               Consultar verificação
             </button>
           }
-          <p>Uma mudança de e-mail pode encerrar suas sessões.</p>
+          <p>
+            Ao mudar o e-mail, você precisará entrar novamente. A confirmação irá para o novo endereço e o
+            aviso de segurança para o anterior.
+          </p>
           <nat-account-form
             formId="email-change"
             [fields]="emailFields"
@@ -293,7 +296,7 @@ export class ProfileSettingsPage {
   async email(email: string) {
     await this.run(async () => {
       await this.api.changeEmail(email);
-      await this.checkSession(await this.session.refresh());
+      await this.checkSession(await this.session.refresh({ notifyTabs: true }));
     });
   }
   async resend() {
@@ -339,7 +342,7 @@ export class ProfileSettingsPage {
     if (this.deleting())
       await this.run(async () => {
         await this.api.deleteAccount();
-        await this.session.refresh();
+        await this.session.refresh({ notifyTabs: true });
         await this.router.navigateByUrl('/auth/login');
       });
   }

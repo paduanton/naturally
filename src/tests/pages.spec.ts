@@ -130,6 +130,22 @@ describe('identity pages', () => {
     expect(page.form.controls.password_confirmation.hasError('mismatch')).toBe(true);
     expect(session.register).not.toHaveBeenCalled();
   });
+  it('keeps the intended destination through local signup and rejects external destinations', async () => {
+    const snapshot = TestBed.inject(ActivatedRoute).snapshot;
+    for (const [returnUrl, expected] of [
+      ['/favorites?page=2', '/favorites?page=2'],
+      ['//example.test', '/account'],
+    ]) {
+      Object.assign(snapshot, { queryParamMap: convertToParamMap({ returnUrl }) });
+      const fixture = TestBed.createComponent(RegisterPage);
+      fixture.detectChanges();
+      const page = fixture.componentInstance;
+      page.form.setValue(input);
+      await page.submit();
+      expect(navigate).toHaveBeenLastCalledWith(expected);
+      fixture.destroy();
+    }
+  });
   it('registration succeeds, clears credentials and ignores duplicate clicks', async () => {
     const page = TestBed.createComponent(RegisterPage).componentInstance;
     page.form.setValue(input);
@@ -218,6 +234,14 @@ describe('identity pages', () => {
     fixture.detectChanges();
     await router.navigateByUrl('/private');
     await fixture.whenStable();
+    state.set({ status: 'authenticated', account });
+    window.dispatchEvent(new Event('focus'));
+    expect(session.restore).toHaveBeenCalledOnce();
+    state.set({ status: 'unavailable' });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Não foi possível consultar sua sessão');
+    fixture.nativeElement.querySelector('aside button').click();
+    expect(session.restore).toHaveBeenCalledTimes(2);
     state.set({ status: 'guest' });
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('[role="alert"]')?.textContent).toContain(

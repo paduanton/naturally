@@ -1,10 +1,12 @@
-import { ChangeDetectionStrategy, Component, ElementRef, inject, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { SessionStore } from './features/identity/application/session-store';
+import { ButtonDirective } from './shared/ui/atoms/button.directive';
 @Component({
   selector: 'nat-root',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, RouterLinkActive, RouterOutlet],
+  imports: [RouterLink, RouterLinkActive, RouterOutlet, ButtonDirective],
+  host: { '(window:focus)': 'checkPrivateSession()' },
   template: `<a class="skip-link" tabindex="0" href="#main">Pular para o conteúdo</a>
     <header>
       <a class="brand" tabindex="0" routerLink="/recipes" aria-label="Naturally, início"
@@ -35,7 +37,14 @@ import { SessionStore } from './features/identity/application/session-store';
       </nav>
     </header>
     <main #content id="main" tabindex="-1">
-      @if (session.state().status === 'guest' && requiresSession()) {
+      @if (session.state().status === 'unavailable' && requiresSession()) {
+        <aside role="alert">
+          <p>Não foi possível consultar sua sessão. Verifique a conexão e tente novamente.</p>
+          <button natButton tone="secondary" [disabled]="checking()" (click)="retry()">
+            Consultar sessão
+          </button>
+        </aside>
+      } @else if (session.state().status === 'guest' && requiresSession()) {
         <aside role="alert">
           <p>Sua sessão terminou. Entre novamente para continuar.</p>
           <a routerLink="/auth/login" [queryParams]="{ returnUrl: router.url }">Retomar acesso</a>
@@ -115,6 +124,19 @@ import { SessionStore } from './features/identity/application/session-store';
 export class ShellComponent {
   readonly session = inject(SessionStore);
   readonly router = inject(Router);
+  readonly checking = signal(false);
+  checkPrivateSession(): void {
+    if (this.session.state().status === 'authenticated' && this.requiresSession())
+      void this.session.restore();
+  }
+  async retry(): Promise<void> {
+    this.checking.set(true);
+    try {
+      await this.session.restore();
+    } finally {
+      this.checking.set(false);
+    }
+  }
   private readonly content = viewChild.required<ElementRef<HTMLElement>>('content');
   focusContent(): void {
     this.content().nativeElement.focus({ preventScroll: true });
