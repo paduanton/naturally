@@ -37,6 +37,16 @@ nas stories; componentes de UI não passam a depender da API para demonstrar est
 
 ### Padrões de interação
 
+- Em telas privadas, indisponibilidade oferece **Consultar sessão**. Sessão
+  expirada oferece **Retomar acesso**. Ambos os casos ocultam os dados da conta.
+- Em **Segurança da conta**, a última atividade usa dia/mês/ano e relógio de
+  24 horas no fuso do navegador. Na tela estreita, o número da página aparece
+  acima dos controles de navegação, que compartilham a mesma linha.
+- Na story `Identity/Organisms/SocialButtons/BlockedPopup`, a ação
+  **Continuar nesta aba** fica junto ao botão que iniciou o fluxo. Confirmação
+  de identidade e vínculo de provedor podem coexistir na tela de segurança.
+  Uma falha em um desses blocos não deve ativar a continuação no outro.
+
 | Entrada no Storybook | Uso e comportamento |
 |---|---|
 | `Shared/Molecules/Outcome` | Informe `title` e `description`. Use `kind="mail"` para solicitação aceita, `success` para resultado confirmado e `info` para orientação. Deixe as ações fora da região de status. Erros que pedem correção continuam em `Notice` ou junto ao campo. |

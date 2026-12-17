@@ -1,5 +1,45 @@
 # Validação local do BFF
 
+## Avisos de conta e abas em 17/12/2026 · America/Sao_Paulo
+
+Base do frontend em `e20ee9d` com mudanças locais. Cópia isolada do candidato
+do [manifesto](../contracts/provenance.json), com MySQL, Redis, Mailpit e
+worker local. A branch do backend foi consultada em `36a1eec` e novamente em
+`10055ab`. O servidor exercitado foi a cópia isolada. A comparação entre o
+diretório do candidato e a cópia usada nos testes encontrou os mesmos 459 arquivos
+de `runtime/app`, um de `runtime/routes` e quatro em `runtime/resources/contracts`,
+com bytes idênticos. Os dois arquivos `runtime/composer.lock` também coincidem
+entre essas cópias e diferem do lockfile do ramo remoto.
+
+- Após a troca de senha em uma aba, uma segunda aba que exibia a conta
+  recebeu a mudança e ofereceu **Retomar acesso** sem recarregar. Outro contexto
+  de navegador detectou uma revogação por meio de uma nova leitura ao receber
+  `focus`. O teste dispara o evento porque o Chromium headless mantém o foco.
+- Em `tests/e2e/mailpit.ts`, o teste reconhece avisos por destinatário sintético
+  e assunto, para evitar confundir o aviso com as boas-vindas. Exige destinatário
+  único, link local de login sem parâmetros e ausência de endereço novo no aviso
+  ao anterior. Também confere a existência de uma verificação para a nova caixa.
+- Os avisos de recuperação com redefinição de senha, senha alterada, e-mail
+  alterado e restauração foram observados via API normal. Restauração social e
+  definição da primeira senha usaram o Socialite do candidato com serviço externo
+  simulado. O Mailpit local não mede entrega em provedores comerciais de e-mail.
+- Para repetir a conferência use os comandos de 16/12 abaixo. Execute uma suíte
+  por vez, pois o endereço do navegador é o mesmo em ambas.
+
+Depois de ajustar o editor, o seguinte recorte cobre a saída e a troca de conta
+em outra aba, o formulário em branco ao iniciar uma nova edição, a atualização de
+credenciais, a recuperação de falha parcial e o caminho de publicação com PDF.
+
+```powershell
+npm run test:e2e:bff -- --grep "editor separa contas|publicação recupera|senha e e-mail novos|receita própria aceita" --output=test-results/bff-editor --reporter=list
+```
+
+O recorte terminou em 4/4 e observou 32 operações com 2xx. O teste com duas
+abas confirmou que o conteúdo não publicado deixou de aparecer após a saída da
+conta, a segunda conta iniciou outro formulário vazio e nenhuma escrita de receita
+foi enviada nessa troca. Em testes unitários, a troca durante cada uma das quatro
+escritas interrompeu as etapas seguintes ou a navegação ao detalhe.
+
 ## Integrações de 16/12/2026 · America/Sao_Paulo
 
 Base do frontend em `7f60044` mais as alterações locais. Node 26.15.0 em Windows.

@@ -2,6 +2,25 @@
 
 ## Verificação de e-mail e recuperação
 
+Ao navegar entre login e cadastro, o cliente mantém o destino validado por
+`safeReturnUrl`. O cadastro local e o cadastro concluído pela janela principal
+após o popup passam pelo mesmo filtro de destinos internos. A navegação completa
+ao provedor na própria aba volta pelo caminho fixado pelo BFF. A aplicação não
+grava o destino em cookies ou armazenamento persistente.
+
+Em uma rota privada aberta, a volta do foco reconsulta `GET /api/v1/auth/me`
+quando há conta ativa. Leituras simultâneas compartilham a mesma requisição.
+Uma sessão revogada (401) permite retomar o acesso. Em indisponibilidade, a
+interface oculta dados privados e oferece uma nova consulta sem repetir a escrita.
+Após mudança sensível confirmada ou conclusão do cadastro social, o evento entre
+abas transporta apenas `changed`. Cada aba invalida a representação local e lê
+sua própria sessão. Uma consulta recebida por esse canal não publica outro evento.
+
+O botão de continuar na própria aba aparece no bloco que falhou. A tentativa
+fica associada ao provedor, à finalidade e à conta ativa. Antes e depois de
+solicitar uma nova autorização, o serviço confere se a conta continua a mesma.
+O servidor continua responsável pelo vínculo e pela reautenticação.
+
 A tela `/auth/email-verification` usa a sessão carregada na inicialização. Em Minha conta
 ou Perfil, uma conta ainda pendente pode abrir a tela, solicitar o reenvio ou consultar
 novamente `GET /api/v1/auth/me`. Apenas `data.email_verified` comprova a confirmação
@@ -51,6 +70,21 @@ o cadastro. O teste `BrowserSocialRegistrationTest` do candidato cobre a rejeiç
 de endereço não comprovado ou trocado. O servidor decide se o cadastro pode prosseguir.
 
 ## Inventário verificável
+
+### Interrupção da edição de receita
+
+A conta que abriu a edição delimita a apresentação do formulário e da prévia.
+Se a consulta da sessão falhar, os campos ficam fora do DOM e podem ser retomados
+na mesma tela após a confirmação da mesma conta. Outra conta vê a orientação para
+sair da edição. Nenhum campo é gravado em armazenamento do navegador.
+
+O editor verifica a conta ativa após cada resposta, antes de enviar ingredientes,
+preparo e tags, e antes de navegar ao detalhe. Uma mudança já detectada interrompe
+a sequência. Uma requisição já enviada ainda pode ser concluída no BFF e a receita
+pode estar pública. Não há cancelamento retroativo nem garantia de atomicidade.
+O servidor continua responsável por validar autoria e sessão em cada etapa.
+
+### Fontes e conferência
 
 - `contracts/frontend-operations.json` associa as 86 operações de negócio do candidato
   aos métodos públicos dos clientes, às duas navegações e às quatro alternativas.

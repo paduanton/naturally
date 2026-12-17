@@ -41,9 +41,10 @@ npm run test:coverage
 npm run test:mock
 npm run build
 npm run build-storybook
-npx playwright install chromium
+npx playwright install chromium firefox webkit
 npm run test:stories
 npm run test:e2e
+npm run test:browsers
 ```
 
 Não registre sucesso se um comando falhar ou se faltarem browsers/ferramentas.
@@ -51,6 +52,9 @@ Não registre sucesso se um comando falhar ou se faltarem browsers/ferramentas.
 somente preparados no CI. O gerador de contratos usa um lockfile isolado por sua
 compatibilidade com TypeScript 5. A aplicação usa TypeScript 6. No Windows, rode
 também `npm run test:visual` para conferir as referências em Chromium.
+O comando de instalação de navegadores é necessário só na preparação da máquina
+ou após uma atualização do Playwright. Com os binários disponíveis, as suítes de
+mock funcionam sem provedores externos.
 
 ## BFF real local
 
@@ -75,6 +79,20 @@ ficam apenas nos arquivos secretos do backend. Ativar um botão no JSON público
 não configura nem autoriza um provedor no servidor.
 
 ## Prévia do container sem `.env`
+
+Para testar sem acesso a um registro externo, use uma imagem de runtime do
+Naturally já disponível no Docker local. O comando abaixo monta a saída atual
+do Angular e a configuração Nginx em modo de leitura, com porta efêmera no
+loopback. O contêiner de teste é encerrado ao final.
+
+```powershell
+npm run build
+node infra/tests/container-smoke.mjs naturally:test --local-bundle
+```
+
+O teste confere links diretos, callbacks reservados à API, política de cache,
+cabeçalhos e execução sem root. O CI executa o mesmo comando sem
+`--local-bundle` para conferir os arquivos realmente incluídos na imagem.
 
 ```powershell
 ./infra/local.ps1 config

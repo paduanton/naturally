@@ -1,5 +1,58 @@
 # Naturally — estado da modernização
 
+## Etapa 8 · revisão de 17/12/2026 (America/Sao_Paulo)
+
+Base da implementação no worktree principal, `master` e `origin/master` em
+`e20ee9d`. C54–C58 foram enviados e os três jobs do
+[CI de C58](https://github.com/paduanton/naturally/actions/runs/49889146520)
+passaram. Os lotes C59–C64 foram aprovados em 17/12 para commit e envio
+a `origin/master`. O plano continua ignorado.
+O backend foi consultado somente para leitura. A nova revisão remota
+`10055ab` coincide com o OpenAPI de Identity do manifesto. A
+[conferência por fonte](backend-gaps.md) preserva a distinção entre a branch,
+a árvore de trabalho e a cópia isolada do candidato.
+
+O cadastro local e o popup preservam o destino interno. A continuação do
+login social fica vinculada à finalidade e à conta. O frontend avisa as
+demais abas após mudanças sensíveis. A sessão de uma rota privada é
+reconsultada ao recuperar o foco. Uma falha de leitura permite tentar de novo.
+A edição de receita fica restrita à conta inicial e verifica a sessão entre as
+etapas de gravação. Os links de verificação assinados ainda terminam em 204.
+
+Em Windows com Node 26.15.0, `npm run test:e2e:bff` passou em 10/10 antes
+do ajuste adicional do editor. `npm run test:e2e:bff:social` passou em 3/3
+com provedores simulados. Após o ajuste do editor e do layout de segurança,
+o recorte do BFF passou em 4/4, incluindo a troca de conta em outra aba.
+Três dessas jornadas repetem casos anteriores. A união confirmou 80/80
+chamadas diretas da SPA. Serviços locais encerrados, volumes preservados.
+Ver [reprodução e limites](bff-validation.md).
+
+| Verificação local sobre C58 | Resultado em 17/12 |
+|---|---|
+| `npm run contracts:compare -- head`, `worktree` e `candidate` | Divergências nas duas primeiras fontes. Os quatro hashes do candidato conferem. |
+| `npm run contracts:check` e `npm run test:mock` | 3/3 testes de referências, 86 operações, 20/20 testes HTTP com mock. |
+| `npm run test:coverage` | 352/352. Linhas 99,43%, instruções 98,80%, funções 99,52%, ramificações 97,07%. Piso de 90% global e em cada um dos 55 arquivos elegíveis. |
+| `npm run test:e2e` e `npm run test:visual` | 22/22 Chromium com mock, 2/2 visuais em 390 e 1440 px. Referências preservadas. |
+| `npm run test:browsers` | 34/34 com mock, 17 por navegador em Firefox e WebKit. A primeira tentativa encontrou sete erros no 302 sintético do Playwright em WebKit. A página simulada agora inicia a navegação ao callback nos três navegadores. |
+| `npm run catalog:check`, `npm run build-storybook`, `npm run test:stories` | 30/30 componentes e diretivas. 56/56 stories renderizadas. Conferidos o botão de continuação na story de popup bloqueado e o formulário de edição. |
+| `npm run lint`, `npm run typecheck`, `npm run format:check`, `npm run build` | Aprovados. Tipagem estrita avulsa dos testes Playwright alterados também aprovada. |
+| `node infra/tests/container-smoke.mjs naturally:test --local-bundle` | Build de produção montado em leitura em runtime Nginx local. Doze links diretos, caches, callbacks, cabeçalhos e usuário sem root. A criação de uma nova imagem e o gateway de produção ficam fora desse teste. |
+| `gitleaks dir --redact=100` | Gitleaks 8.30.1 sem achados em cópia dos 249 arquivos atuais de `git ls-files --cached --others --exclude-standard`. A verificação do histórico permanece separada. |
+
+O mapa por arquivo fica em `.cache/revisao-commits/proposta-C59-C64.csv`.
+As observações por método, rota e alvo ficam em `.cache/api-map/operacoes-C58-local.csv`.
+Os logs de execução estão em `.cache/c59-*.log` e `.cache/c60-*.log`.
+
+Próximo passo de integração com o servidor quando o ramo consolidar os módulos
+pendentes. Executar `npm run contracts:compare -- head`, conferir as rotas de
+comunidade, preparar uma cópia isolada dessa revisão com o lockfile atualizado
+e repetir as duas suítes do BFF. Se houver mudança no retorno por e-mail ou
+no callback OAuth, validar sucesso, cancelamento e expiração por navegação.
+
+Continuam pendentes a revisão integrada do servidor, aplicativos OAuth reais,
+verificação do JWT histórico com o responsável e homologação autorizada em HTTPS.
+Commits e envios posteriores a C64, publicação de imagem e deploy exigem aprovação.
+
 ## Etapa 8 · integrações em 16/12/2026 (America/Sao_Paulo)
 
 Base dos lotes C54–C58 no worktree principal em `master`, commit `7f60044` (C53).
@@ -259,7 +312,8 @@ São 345 alterações em 342 arquivos distintos.
 
 ## Próximos passos e autorizações
 
-1. A autorização de 16/12 cobre os commits C41–C58 e o envio a `origin/master`.
+1. As autorizações de 16/12 e 17/12 cobrem C41–C58 e C59–C64, respectivamente,
+   incluindo o envio a `origin/master`.
    Publicação de imagens, provisionamento e deploy exigem autorização própria.
 2. Confirmar a situação do JWT legado com o proprietário. Manter o histórico intacto.
 3. Conferir os contratos implantados, em especial as operações de comunidade.

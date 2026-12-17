@@ -1,6 +1,26 @@
 # Lacunas e propostas para o BFF
 
-## Conferência de 16/12/2026
+## Conferência de 17/12/2026
+
+O HEAD local e o ramo remoto `feature/modernize-naturally` passaram de
+`36a1eec` a `10055ab94c66394426be484f3b6e9742bfa059e5` durante a validação.
+O ramo `main` continuava em `4e96fcf`. Nenhum ambiente publicado foi consultado.
+
+| Situação | Evidência | Consequência para a SPA |
+|---|---|---|
+| Resolvido no ramo | `472d30a` atualizou `runtime/resources/contracts/identity.openapi.json`. O SHA-256 completo coincide com o manifesto, inclusive a definição de `PublicProfile`. | O apontamento de 16/12 sobre a referência quebrada está encerrado para esse ramo. Não foi necessário regenerar DTOs. |
+| Resolvido no ramo | Avisos de senha, e-mail e restauração em `472d30a`. Ver `AccountNoticeJourneyTest`, `EmailChangeNoticeTest`, `LocalPasswordNoticeTest` e `SocialRestorationNoticeTest`. | A tela orienta a pessoa sobre o encerramento das sessões. O aviso de mudança vai ao endereço anterior. A verificação vai ao novo. |
+| Interno ao servidor | `36a1eec`, `PublicAuthorsTest` e `SessionAuthorizationTest` disponibilizam autor e validação de sessão a outros módulos. | Apenas Identity possui `Http/routes.php` no HEAD. Essa entrega não cria novos endpoints públicos de receitas ou comunidade. |
+| Dependências do ramo | `10055ab` mudou apenas `runtime/composer.lock`, incluindo Guzzle 8.8.1 e PSR-7 3.6.2. | A comparação de contratos foi repetida. O candidato usa Guzzle 8.2.0 e PSR-7 3.1.0. Revalidar o OAuth em uma revisão integrada com as dependências atualizadas antes de liberar os provedores. |
+| Aberto | `VerifyEmail.php` continua respondendo 204. `OAuthController.php` redireciona em caso de sucesso. `CurrentAccount.php` continua sem capacidades dos métodos de acesso. | Manter reconsulta, cancelamento e tratamento de autorização no servidor. Ainda falta uma página de retorno por navegação para os erros do callback e o link assinado. |
+| Aberto | O HEAD não contém Recipes, Media ou Community Reads. No diretório de trabalho, Identity e Media divergem, o PDF em fila está ausente do documento e Community Reads não existe. | Continuar com os quatro snapshots do candidato e com as 13 operações provisórias identificadas. |
+
+Os bytes de `Infrastructure/AccountNoticeMail.php` e `Http/OAuthController.php`
+coincidem entre esse HEAD e a cópia em teste. Outros arquivos de Identity,
+como `Http/VerifyEmail.php` e `Application/ChangeEmail.php`, diferem. A validação
+HTTP em [ambiente isolado](bff-validation.md) permanece atribuída ao candidato.
+
+## Histórico de 16/12/2026
 
 O ramo remoto `feature/modernize-naturally` e o HEAD local apontavam para
 `34b6063e0ee89b3ee50854d88748a24202bc0f37`. O ramo `main` apontava para
