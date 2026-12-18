@@ -1,3 +1,4 @@
+import { submitRegistration } from './registration';
 import { expect, test } from './operations';
 import { randomUUID } from 'node:crypto';
 
@@ -11,7 +12,7 @@ test('cadastro, recarga, logout e login usam sessão HttpOnly e CSRF', async ({ 
   await page.getByLabel('E-mail', { exact: true }).fill(`${user}@example.test`);
   await page.getByLabel('Senha', { exact: true }).fill(password);
   await page.getByLabel('Confirme sua senha').fill(password);
-  await page.getByRole('button', { name: 'Criar conta', exact: true }).click();
+  await submitRegistration(page);
   await expect(page.getByRole('heading', { name: 'Olá, Pessoa da cozinha.' })).toBeVisible();
   const cookies = await context.cookies();
   expect(cookies.find((cookie) => cookie.name === 'naturally_session')?.httpOnly).toBe(true);

@@ -1,3 +1,4 @@
+import { submitRegistration } from './registration';
 import { expect, test, type Page } from './operations';
 import { randomUUID } from 'node:crypto';
 
@@ -10,7 +11,7 @@ async function register(page: Page) {
   await page.getByLabel('E-mail', { exact: true }).fill(`${user}@example.test`);
   await page.getByLabel('Senha', { exact: true }).fill(password);
   await page.getByLabel('Confirme sua senha').fill(password);
-  await page.getByRole('button', { name: 'Criar conta', exact: true }).click();
+  await submitRegistration(page);
   await expect(page).toHaveURL(/\/account$/);
 }
 

@@ -1,11 +1,12 @@
+import { submitRegistration } from './registration';
 import { expect, test, type Page } from './operations';
 import { expectNotice, mailLink } from './mailpit';
 import { randomUUID, randomInt } from 'node:crypto';
 
 const origin = 'http://localhost:4200';
 test.beforeEach(({ baseURL }, info) => {
-  if (info.project.name !== 'chromium-bff-local' || baseURL !== origin) {
-    throw new Error('Esta suíte exige o candidato isolado com o proxy local.');
+  if (!['chromium-bff-local', 'chromium-identity-local'].includes(info.project.name) || baseURL !== origin) {
+    throw new Error('Esta suíte exige o BFF isolado com o proxy local.');
   }
 });
 
@@ -19,7 +20,7 @@ async function register(page: Page) {
   await page.getByLabel('E-mail', { exact: true }).fill(email);
   await page.getByLabel('Senha', { exact: true }).fill(password);
   await page.getByLabel('Confirme sua senha').fill(password);
-  await page.getByRole('button', { name: 'Criar conta', exact: true }).click();
+  await submitRegistration(page);
   await expect(page).toHaveURL(/\/account$/);
   return { username, email, password };
 }
@@ -52,7 +53,48 @@ async function confirm(page: Page, password: string) {
   await expect(page.getByText(/Identidade confirmada/)).toBeVisible();
 }
 
-test('BFF isolado · perfil, telefones e revogação entre navegadores', async ({ page, browser, observe }) => {
+test('BFF isolado · Identity · origem e CSRF atravessam o proxy de desenvolvimento', async ({ request }) => {
+  const csrf = '/api/v1/auth/csrf-cookie';
+  const login = '/api/v1/auth/login';
+  for (const invalid of ['http://localhost:4201', 'http://127.0.0.1:4200']) {
+    const denied = await request.get(csrf, { headers: { Origin: invalid } });
+    expect(denied.status()).toBe(403);
+  }
+  const prepared = await request.get(csrf, { headers: { Origin: origin } });
+  expect(prepared.status()).toBe(204);
+  expect(prepared.headers()['cache-control']).toContain('no-store');
+  const rejected = await request.post(login, { headers: { Origin: origin }, data: {} });
+  expect(rejected.status()).toBe(419);
+  const guest = await request.get('/api/v1/auth/me');
+  expect(guest.status()).toBe(401);
+});
+
+test('BFF isolado · Identity · diretório privado e perfil público sem dados de contato', async ({ page }) => {
+  const directory = '/api/v1/users';
+  expect((await page.request.get(directory)).status()).toBe(401);
+  const { username } = await register(page);
+  const result = page.waitForResponse((r) => new URL(r.url()).pathname === directory);
+  await page.goto('/people?q=' + username);
+  const list = await (await result).json();
+  expect(list.data.length).toBe(1);
+  expect(Object.keys(list.data[0]).sort()).toEqual(['id', 'name', 'username']);
+  await expect(page.locator('a[href="/people/' + username + '"]')).toBeVisible();
+  await page.goto('/account');
+  await page.getByRole('button', { name: 'Sair da conta' }).click();
+  await expect(page).toHaveURL(/\/auth\/login$/);
+  const response = page.waitForResponse((r) => new URL(r.url()).pathname === directory + '/' + username);
+  await page.goto('/people/' + username);
+  const profile = await (await response).json();
+  expect(Object.keys(profile.data).sort()).toEqual(['id', 'name', 'username']);
+  expect(profile.data.id).toBe(list.data[0].id);
+  await expect(page.getByRole('heading', { name: 'Pessoa da cozinha' })).toBeVisible();
+});
+
+test('BFF isolado · Identity · perfil, telefones e revogação entre navegadores', async ({
+  page,
+  browser,
+  observe,
+}) => {
   const { username, password } = await register(page);
   await page.goto('/settings/profile');
   await confirm(page, password);
@@ -92,15 +134,7 @@ test('BFF isolado · perfil, telefones e revogação entre navegadores', async (
   }
 });
 
-test('BFF isolado · link assinado, consulta de e-mail e recuperação pelo Mailpit', async ({ page }) => {
-  const { username, email } = await register(page);
-  const welcome = await mailLink(email, '/auth/login');
-  expect(welcome === origin + '/auth/login').toBe(true);
-  const verification = await mailLink(email, '/api/v1/auth/email/verify/');
-  await page.goto('/settings/profile');
-  await write(page, 'Reenviar confirmação', 'POST', /\/auth\/email\/verification-notification$/);
-  await page.getByRole('link', { name: 'acompanhe a confirmação' }).click();
-  await expect(page.getByText('Confira seu e-mail')).toBeVisible();
+async function openVerification(page: Page, verification: string, status: number) {
   const mailTab = await page.context().newPage();
   try {
     const signed = mailTab.waitForResponse((r) =>
@@ -109,10 +143,47 @@ test('BFF isolado · link assinado, consulta de e-mail e recuperação pelo Mail
     await mailTab.evaluate((link) => location.assign(link), verification);
     const response = await signed;
     expect(response.request().isNavigationRequest()).toBe(true);
-    expect(response.status()).toBe(204);
+    expect(response.status()).toBe(status);
+    expect(response.headers()['cache-control']).toContain('no-store');
+    if (status !== 204) expect(response.headers()['content-type']).toContain('json');
   } finally {
     await mailTab.close();
   }
+}
+
+test('BFF isolado · Identity · link de e-mail exige a sessão da conta destinatária', async ({
+  page,
+  browser,
+}) => {
+  const { email } = await register(page);
+  const link = await mailLink(email, '/api/v1/auth/email/verify/');
+  const other = await browser.newContext({ baseURL: origin });
+  try {
+    const guest = await other.newPage();
+    await openVerification(guest, link, 401);
+    await register(guest);
+    await openVerification(guest, link, 403);
+    for (const account of [guest, page]) {
+      await account.goto('/auth/email-verification');
+      await expect(account.getByText('Confira seu e-mail', { exact: true })).toBeVisible();
+    }
+  } finally {
+    await other.close();
+  }
+});
+
+test('BFF isolado · Identity · link assinado, consulta de e-mail e recuperação pelo Mailpit', async ({
+  page,
+}) => {
+  const { username, email } = await register(page);
+  const welcome = await mailLink(email, '/auth/login');
+  expect(welcome === origin + '/auth/login').toBe(true);
+  const verification = await mailLink(email, '/api/v1/auth/email/verify/');
+  await page.goto('/settings/profile');
+  await write(page, 'Reenviar confirmação', 'POST', /\/auth\/email\/verification-notification$/);
+  await page.getByRole('link', { name: 'acompanhe a confirmação' }).click();
+  await expect(page.getByText('Confira seu e-mail')).toBeVisible();
+  await openVerification(page, verification, 204);
   // Chromium headless keeps both pages focused, even after bringToFront().
   // Simulate only the window event. The navigation and both HTTP reads use the BFF.
   const refreshed = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/auth/me');
@@ -138,7 +209,9 @@ test('BFF isolado · link assinado, consulta de e-mail e recuperação pelo Mail
   await login(page, username, password);
 });
 
-test('BFF isolado · senha e e-mail novos encerram sessões e exigem novo login', async ({ page }) => {
+test('BFF isolado · Identity · senha e e-mail novos encerram sessões e exigem novo login', async ({
+  page,
+}) => {
   const { username, password, email: previous } = await register(page);
   const secondTab = await page.context().newPage();
   await secondTab.goto('/account');
@@ -167,7 +240,9 @@ test('BFF isolado · senha e e-mail novos encerram sessões e exigem novo login'
   await expect(page.getByRole('link', { name: 'Confirmar meu e-mail' })).toBeVisible();
 });
 
-test('BFF isolado · exclusão e restauração da própria conta descartável pelo Mailpit', async ({ page }) => {
+test('BFF isolado · Identity · exclusão e restauração da própria conta descartável pelo Mailpit', async ({
+  page,
+}) => {
   const { username, email, password } = await register(page);
   await page.goto('/settings/profile');
   await confirm(page, password);
@@ -217,7 +292,10 @@ async function galleryCycle(page: Page) {
   await expect(gallery.getByAltText('Arroz no prato')).toHaveCount(0);
 }
 
-test('BFF isolado · editor separa contas quando outra aba encerra a sessão', async ({ page, context }) => {
+test('BFF isolado · Identity · editor separa contas quando outra aba encerra a sessão', async ({
+  page,
+  context,
+}) => {
   await register(page);
   await page.goto('/recipes/new');
   const title = page.getByLabel('Título', { exact: true });
