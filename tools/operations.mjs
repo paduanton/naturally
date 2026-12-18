@@ -1,19 +1,16 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { strict as assert } from 'node:assert';
 import ts from 'typescript';
+import { openApiOperations, laravelOperations } from './contracts/routes.mjs';
 
 const read = (file) => readFileSync(file, 'utf8').replace(/^\uFEFF/, '');
 const json = (file) => JSON.parse(read(file));
 const inventory = json('contracts/frontend-operations.json');
 const documented = new Set();
 for (const { file } of json('contracts/provenance.json').files) {
-  for (const [path, operations] of Object.entries(json('contracts/' + file).paths)) {
-    for (const key of Object.keys(operations)) {
-      if (!['get', 'post', 'put', 'patch', 'delete'].includes(key)) continue;
-      const op = key.toUpperCase() + ' ' + path;
-      assert(!documented.has(op), 'Duplicate OpenAPI operation ' + op);
-      documented.add(op);
-    }
+  for (const op of openApiOperations(file)) {
+    assert(!documented.has(op), 'Duplicate OpenAPI operation ' + op);
+    documented.add(op);
   }
 }
 // Candidate Community/Http/routes.php and Community{Comment,Rating,Relation,Report}EndpointTest.
@@ -39,12 +36,7 @@ assert.deepEqual(
   'Update the reviewed frontend inventory for the contract delta',
 );
 if (process.argv[2]) {
-  const exported = new Set();
-  for (const { uri, method } of json(process.argv[2])) {
-    if (!uri.startsWith('api/v1/')) continue;
-    for (const verb of method.split('|'))
-      if (verb !== 'HEAD' && verb !== 'OPTIONS') exported.add(verb + ' /' + uri);
-  }
+  const exported = laravelOperations(json(process.argv[2]));
   assert.deepEqual(exported, expected, 'BFF route export differs from pinned contracts and exceptions');
 }
 const clients = new Set();
