@@ -1,5 +1,111 @@
 # Validação local do BFF
 
+## Candidato integrado em 18/12/2026 · America/Sao_Paulo
+
+No frontend `7942579` com mudanças locais, a cópia isolada do candidato
+corresponde à origem do manifesto nos 459 arquivos de aplicação, nas rotas,
+nos quatro contratos, nas migrations, em `docker/runtime`, no Compose, em
+`runtime/bootstrap/app.php` e no lockfile do Composer. Foram reutilizados os
+volumes próprios de `naturally-frontend-integration`, com a API, banco, Redis,
+Mailpit e um worker de `pdf,default`. O projeto de Identity foi parado antes
+da reutilização das portas. Os dois projetos têm volumes distintos.
+
+- `node tools/operations.mjs .cache/c65-candidate-routes.json` confirmou 86
+  operações a partir de 78 registros de rota. O inventário separa os verbos
+  quando uma rota aceita mais de um. Há 73 operações em OpenAPI e outras 13
+  de comunidade com evidência provisória.
+- `npm run test:e2e:bff` passou em 14/14 no Chromium e observou 69/80
+  chamadas diretas. Os resultados do link assinado coincidiram com os da
+  revisão de Identity abaixo. Houve ainda interação entre duas contas,
+  galeria, filtros, publicação com recuperação de uma falha 503 injetada,
+  avaliação, comentários, favoritos e download do PDF após processamento.
+- `npm run test:e2e:bff:social` passou em 3/3 com Socialite do candidato e
+  provedores simulados. Houve 19 chamadas diretas distintas com 2xx, incluindo
+  11 adicionais. `npm run contracts:observed -- test-results/bff test-results/bff-social`
+  confirmou 80/80 chamadas na união. O serviço temporário, o worker e os
+  quatro serviços do Compose foram parados. Os volumes foram preservados.
+
+Quatro GETs alternativos permanecem fora do cliente. O detalhe já fornece
+ingredientes, instruções e tags. O fluxo de PDF usa a fila em vez da rota
+síncrona. As duas navegações pertencem ao navegador. Não somar esses seis
+casos ao denominador de chamadas diretas.
+
+## Identity no Git em 18/12/2026 · America/Sao_Paulo
+
+Frontend em `7942579` com as mudanças locais. Backend em
+`10055ab94c66394426be484f3b6e9742bfa059e5`, extraído de objetos Git em uma pasta
+ignorada do frontend. A conferência de 465 arquivos inclui o ajuste da URL pública
+na cópia de `runtime/settings/local.json` para `http://localhost:4200`. O override
+do Compose seleciona a imagem local de desenvolvimento com PHP 8.5.13.
+São 101 pacotes de produção com nome, versão e referência de distribuição
+conferidos contra o lockfile dessa revisão. As 38 rotas de `/api/v1` do Laravel
+coincidem com o OpenAPI de Identity. A revisão não contém o restante da API.
+
+Em Windows com Node 26.15.0, `npm run test:e2e:identity` passou em 9/9
+jornadas da API local e 3/3 com Socialite e os serviços de Google, Facebook e X
+simulados. As respostas 2xx cobriram 25 das 36 chamadas diretas no primeiro
+grupo e 19 no segundo, com sobreposição. A união cobriu 36/36.
+
+| Verificação | Resultado observado |
+|---|---|
+| Fronteira do navegador | Host ou porta de Origin incorretos retornaram 403. A origem correta recebeu 204 e `no-store` na preparação. Login sem header CSRF recebeu 419. A sessão permaneceu anônima. |
+| Pessoas | Diretório sem sessão retornou 401. A busca autenticada e o perfil público após logout expuseram somente `id`, `name` e `username`. |
+| Navegação assinada | Com sessão correta, 204 sem tela e atualização da SPA por `/auth/me` após o evento de foco. Sem sessão, 401 JSON. Com outra conta, 403 JSON. As duas contas continuaram pendentes. |
+| Navegação OAuth | Callback aceito retornou 303 e o cancelamento testado retornou 401 JSON. A sessão permaneceu anônima no cancelamento. |
+
+O teste do editor verifica isolamento entre contas sem gravar receita.
+Esse resultado não comprova a presença do módulo Recipes nessa revisão.
+O evento de foco é disparado pelo teste no Chromium headless. As requisições,
+cookies, mensagens no Mailpit e validações da sessão são reais no ambiente
+isolado. Os serviços foram parados ao terminar e os volumes foram mantidos.
+
+### Como reproduzir em PowerShell
+
+Use Node da `.nvmrc`, dependências do frontend, Chromium do Playwright e Docker
+Compose. O repositório irmão precisa conter o commit fixado. Reserve as portas
+4200, 8080, 8091 e 8025. A preparação recusa sobrescrever a pasta existente.
+Execute o primeiro bloco apenas na criação do ambiente. Para a imagem PHP,
+use a linha de build se a tag de desenvolvimento ainda não existir.
+
+```powershell
+npm run identity:local -- prepare
+$root = '.cache/identity-10055ab'
+docker build --target development -t naturally-php-development:security-php8513 "$root/docker/runtime"
+$env:COMPOSE_DISABLE_ENV_FILE = 'true'
+$identity = @('-p', 'naturally-frontend-identity-10055ab', '-f', "$root/compose.modern.yml", '-f', "$root/local-runtime.yml")
+docker compose @identity run --rm --no-deps --pull never init
+docker compose @identity run --rm --no-deps --pull never dependencies composer install --no-dev --no-plugins --no-scripts --no-interaction --prefer-dist --no-progress
+```
+
+Nas execuções seguintes, reaproveite exclusivamente os volumes desse projeto.
+O comando de teste verifica a cópia, portas, pacotes e rotas antes de cadastrar
+contas descartáveis. A segunda suíte executa o Socialite da revisão em serviço
+temporário com transporte simulado. Não use outras instâncias nessas portas.
+
+```powershell
+$env:COMPOSE_DISABLE_ENV_FILE = 'true'
+$root = '.cache/identity-10055ab'
+$identity = @('-p', 'naturally-frontend-identity-10055ab', '-f', "$root/compose.modern.yml", '-f', "$root/local-runtime.yml")
+docker compose @identity up --wait --wait-timeout 130 --no-build db redis mailpit
+docker compose @identity run --rm --no-deps --pull never tools php artisan migrate --no-interaction --no-ansi
+docker compose @identity up --no-deps --no-build --pull never --wait --wait-timeout 120 api
+npm run test:e2e:identity
+npm run identity:local -- stop
+```
+
+O limitador `identity-registration` em `BrowserAuthServiceProvider.php` admite
+cinco cadastros por minuto por IP. Uma execução ampliada atingiu 429 na sexta
+conta. `tests/e2e/registration.ts` agora espaça os envios em um único worker
+antes do clique. O teste exige 201 sem reenvio. Aguarde o fim da janela se
+outra execução acabou de usar o mesmo ambiente.
+
+O relatório `npm run contracts:observed -- --identity` usa exclusivamente
+`test-results/identity` e `test-results/identity-social`. Rejeita suítes com
+falha, alvos trocados, operações fora do documento e chamadas diretas sem
+evidência 2xx na união. As duas navegações são verificadas nos próprios testes.
+O callback 303 fica fora da contagem de 2xx. Os relatórios guardam os padrões
+de rota, sem URLs de verificação, cookies, corpos ou identificadores concretos.
+
 ## Avisos de conta e abas em 17/12/2026 · America/Sao_Paulo
 
 Base do frontend em `e20ee9d` com mudanças locais. Cópia isolada do candidato

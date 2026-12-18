@@ -1,5 +1,49 @@
 # Naturally — estado da modernização
 
+## Etapa 8 · revisão de 18/12/2026 (America/Sao_Paulo)
+
+Base `master` e `origin/master` em `7942579`. C59–C64 enviados e
+[CI de C64 aprovado](https://github.com/paduanton/naturally/actions/runs/50074163528).
+Mudanças desta rodada restritas a testes, ferramentas e documentação do
+frontend. O plano local continua ignorado. Backend consultado em leitura.
+
+- O ramo remoto `feature/modernize-naturally` e o HEAD local permanecem em
+  `10055ab`. `npm run contracts:compare -- candidate` confere os quatro hashes.
+  Os alvos `head` e `worktree` não passam na comparação completa pelas
+  [diferenças registradas](backend-gaps.md).
+- [Identity a partir do Git](bff-validation.md) passou em 9/9 jornadas locais
+  e 3/3 sociais com provedores simulados. As 38 rotas correspondem ao OpenAPI.
+  A união cobre 36/36 chamadas diretas. As duas navegações têm asserções
+  próprias. O limitador de cadastro continua ativo e os testes agora espaçam
+  os envios antes da submissão.
+- O candidato integrado passou em 14/14 na API normal, com fila ativa, e
+  3/3 com Socialite e provedores simulados. As 80 chamadas diretas registraram
+  respostas 2xx. As duas navegações foram exercitadas. Quatro GETs alternativos
+  são dispensáveis para as jornadas atuais. Nada disso comprova publicação.
+- No mock local, `npm run test:e2e -- tests/e2e/session.spec.ts tests/e2e/content.spec.ts --reporter=list --output=test-results/registration-mock`
+  passou em 8/8, incluindo o auxiliar compartilhado de cadastro e as falhas
+  de CSRF. Evidência em `.cache/c65-registration-mock.log`.
+- `npm run contracts:check` passou com cinco testes das ferramentas e
+  conferiu 86 operações, das quais 73 estão em OpenAPI e 13 são provisórias.
+  Lint, tipagem da aplicação, tipagem estrita dos testes alterados e formatação
+  passaram. A preparação foi exercitada em pasta temporária, com proteção
+  contra sobrescrita e detecção de arquivos adicionais no runtime.
+
+Em `.cache`, a matriz `api-map/integracoes-10055ab-candidato.csv` discrimina
+as operações por alvo. O mapa `revisao-commits/proposta-C65-C68.csv` identifica
+os arquivos por lote. Os logs locais são `identity-10055ab/verified.log`,
+`c65-candidate.log` e `c65-candidate-social.log`.
+
+Próximo passo para fechar a etapa 8. Quando o ramo consolidar os demais
+módulos, comparar os quatro snapshots e as rotas da revisão integrada,
+resolver as 13 operações provisórias e repetir as jornadas com fila ativa.
+Validar as respostas por navegação quando o servidor oferecer retorno visual.
+Ainda faltam testes com aplicativos OAuth registrados e homologação HTTPS.
+Para a etapa 9, confirmar o tratamento do JWT histórico com o proprietário,
+validar OIDC, DNS, TLS e AKS, executar as verificações de segurança, smoke e
+rollback e promover a imagem por digest em ambiente autorizado.
+Novos commits, push, publicação de imagens e deploy dependem de aprovação.
+
 ## Etapa 8 · revisão de 17/12/2026 (America/Sao_Paulo)
 
 Base da implementação no worktree principal, `master` e `origin/master` em

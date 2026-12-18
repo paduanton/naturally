@@ -1,5 +1,21 @@
 # Lacunas e propostas para o BFF
 
+## Conferência de 18/12/2026
+
+O remoto ainda aponta para `10055ab` em `feature/modernize-naturally` e
+`4e96fcf` em `main` e `release/naturally-modernization`. O ramo moderno já
+permite [validar Identity isoladamente](bff-validation.md), incluindo as
+dependências atualizadas. Nenhum deploy foi inferido dessas referências.
+
+| Prioridade | Situação observada | Proposta ao servidor e condição de aceite |
+|---|---|---|
+| P0 · versão integrada | `route:list` da revisão registrou exatamente as 38 operações de Identity. Recipes, Media e Community Reads seguem ausentes. A árvore local diverge em Identity e Media, omite as três rotas de PDF e ainda não tem Community Reads. O candidato confere com os quatro hashes. | Disponibilizar uma revisão integrada identificável, com os contratos oficiais das 13 operações provisórias de comunidade. Comparar rotas e esquemas, reexecutar as jornadas com fila e separar a evidência de implantação. |
+| P1 · verificação por e-mail | `Identity/Http/routes.php`, `Http/VerifyEmail.php`, `BrowserEmailVerificationTest` e a navegação em `tests/e2e/bff.spec.ts` confirmam a dependência da sessão. A sessão correta recebe 204, visitante recebe 401 e outra conta recebe 403. | Para navegação de documento, redirecionar para uma rota fixa da SPA, sem assinatura nem identificação da conta. Preservar o contrato JSON da API. A tela deve comprovar o resultado por `/auth/me`. Cobrir sucesso, sessão ausente, conta divergente e link expirado. |
+| P1 · OAuth e acesso | `Http/OAuthController.php`, `BrowserOAuthTest` e `tests/bff-social/social.spec.ts` mostram 303 em sucesso e 401 em JSON no cancelamento testado. `Http/CurrentAccount.php` continua sem capacidades. | Retorno fixo e seguro nos erros de navegação. Documentar provedores e métodos habilitados para a conta. Manter decisões de autorização e proteção do último método no servidor. |
+
+Os testes de OAuth da revisão usam Socialite e respostas externas simuladas.
+Ainda faltam os aplicativos registrados e o ambiente HTTPS de homologação.
+
 ## Conferência de 17/12/2026
 
 O HEAD local e o ramo remoto `feature/modernize-naturally` passaram de

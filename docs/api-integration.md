@@ -28,7 +28,12 @@ para a conta da sessão. O reenvio usa `POST /api/v1/auth/email/verification-not
 com sessão, CSRF e corpo `{}`. O retorno 202 aceita a solicitação. A entrega é assíncrona.
 O usuário precisa reenviar explicitamente depois de uma falha ou de um limite 429.
 
-O link assinado continua indo para o BFF. O candidato devolve 204 sem tela.
+O link assinado continua indo para o BFF. Tanto o candidato quanto a revisão
+`10055ab` devolvem 204 sem tela para a sessão correta. Na revisão, abrir o link
+como visitante devolveu 401 em JSON. Com outra conta conectada, devolveu 403
+em JSON e ambas permaneceram pendentes. A SPA não recebe essa navegação e
+não deve interceptar nem armazenar a URL assinada. Os
+[testes em navegadores separados](bff-validation.md) distinguem esses casos.
 Ao recuperar o foco, a página consulta a sessão se o e-mail ainda estiver pendente,
 sem repetir uma escrita. Durante um reenvio limitado por 429, o foco não dispara
 a leitura. A consulta manual permanece disponível. O e-mail de boas-vindas aponta
