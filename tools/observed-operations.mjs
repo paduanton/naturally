@@ -1,9 +1,17 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { strict as assert } from 'node:assert';
+import { openApiOperations } from './contracts/routes.mjs';
 
 const inventory = JSON.parse(readFileSync('contracts/frontend-operations.json', 'utf8'));
-const roots = process.argv.slice(2);
+const identity = process.argv[2] === '--identity';
+const targets = new Map([
+  ['test-results/identity', 'chromium-identity-local'],
+  ['test-results/identity-social', 'chromium-identity-social-simulated'],
+]);
+if (identity) assert.equal(process.argv.length, 3, 'Identity uses only the two isolated Identity suites');
+const scope = identity ? openApiOperations('identity.openapi.json') : new Set(Object.keys(inventory));
+const roots = identity ? [...targets.keys()] : process.argv.slice(2);
 if (!roots.length) roots.push('test-results/mock');
 const observed = new Map();
 for (const root of roots) {
@@ -13,17 +21,16 @@ for (const root of roots) {
   assert(reports.length, 'No browser evidence for ' + root);
   for (const file of reports) {
     const { target, operations } = JSON.parse(readFileSync(join(root, file), 'utf8'));
+    if (identity) assert.equal(target, targets.get(root), 'Unexpected suite in Identity evidence');
     const entries = observed.get(target) ?? new Set();
     for (const key of operations) {
-      assert(Object.hasOwn(inventory, key), 'Unknown operation in evidence');
+      assert(scope.has(key) && Object.hasOwn(inventory, key), 'Operation outside the selected contract');
       entries.add(key);
     }
     observed.set(target, entries);
   }
 }
-const direct = Object.entries(inventory)
-  .filter(([, client]) => client.includes('.'))
-  .map(([key]) => key);
+const direct = [...scope].filter((key) => inventory[key].includes('.'));
 if (roots.length > 1) {
   const union = new Set([...observed.values()].flatMap((seen) => [...seen]));
   observed.set('Combined (' + [...observed.keys()].join(' + ') + ')', union);
@@ -43,5 +50,6 @@ for (const [target, seen] of observed) {
   if (missing.length && (roots.length === 1 || target.startsWith('Combined ('))) {
     console.log('No 2xx observation in this run');
     console.log(missing.join('\n'));
+    if (identity) process.exitCode = 1;
   }
 }

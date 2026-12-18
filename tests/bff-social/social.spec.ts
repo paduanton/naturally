@@ -11,7 +11,9 @@ const hosts = new Map([
 ]);
 
 test.beforeEach(async ({ context, baseURL }, info) => {
-  expect(info.project.name).toBe('chromium-bff-social-simulated');
+  expect(['chromium-bff-social-simulated', 'chromium-identity-social-simulated']).toContain(
+    info.project.name,
+  );
   expect(baseURL).toBe(origin);
   await context.route('**/runtime-config.json', (route) =>
     route.fulfill({

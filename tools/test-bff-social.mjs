@@ -4,9 +4,14 @@ import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { strict as assert } from 'node:assert';
 
-const root = resolve('.cache/bff-integration');
+import * as versioned from './contracts/identity-revision.mjs';
+
+const identity = process.argv[2] === '--identity';
+const root = identity ? versioned.root : resolve('.cache/bff-integration');
 const manifest = JSON.parse(readFileSync('contracts/provenance.json', 'utf8'));
-for (const { source, sha256 } of manifest.files) {
+const contracts = manifest.files.filter(({ file }) => !identity || file === 'identity.openapi.json');
+assert.equal(contracts.length, identity ? 1 : manifest.files.length);
+for (const { source, sha256 } of contracts) {
   const bytes = readFileSync(resolve(root, source));
   assert.equal(createHash('sha256').update(bytes).digest('hex'), sha256, source);
 }
@@ -14,11 +19,9 @@ for (const { source, sha256 } of manifest.files) {
 const result = spawnSync(
   'docker',
   [
-    'compose',
-    '-p',
-    'naturally-frontend-integration',
-    '-f',
-    resolve(root, 'compose.modern.yml'),
+    ...(identity
+      ? versioned.compose
+      : ['compose', '-p', 'naturally-frontend-integration', '-f', resolve(root, 'compose.modern.yml')]),
     'run',
     '--detach',
     '--rm',
@@ -26,7 +29,7 @@ const result = spawnSync(
     '--pull',
     'never',
     '--name',
-    'naturally-frontend-social-test',
+    identity ? 'naturally-frontend-identity-social-test' : 'naturally-frontend-social-test',
     '--publish',
     '127.0.0.1:8091:8080',
     '--volume',
@@ -55,8 +58,8 @@ try {
       'node_modules/@playwright/test/cli.js',
       'test',
       '-c',
-      'playwright.social.config.ts',
-      ...process.argv.slice(2),
+      identity ? 'playwright.identity-social.config.ts' : 'playwright.social.config.ts',
+      ...process.argv.slice(identity ? 3 : 2),
     ],
     { stdio: 'inherit' },
   );
