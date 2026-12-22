@@ -120,8 +120,24 @@ describe('MediaApi', () => {
     const file = api.pdfFile(1, job.id);
     const download = http.expectOne(`/api/v1/recipes/1/pdf-exports/${job.id}/file`);
     expect(download.request.responseType).toBe('blob');
-    download.flush(new Blob(['%PDF']));
+    download.flush(new Blob(['%PDF-test'], { type: 'application/pdf' }));
     expect(await file).toBeInstanceOf(Blob);
+  });
+  it('rejects a status response that belongs to another export', async () => {
+    const result = api.pdfStatus(1, job.id);
+    http
+      .expectOne(`/api/v1/recipes/1/pdf-exports/${job.id}`)
+      .flush({ data: { id: '22222222-2222-4222-8222-222222222222', status: 'ready' } });
+    await expect(result).rejects.toThrow('Exportação divergente');
+  });
+  it.each([
+    ['text/html', '<html>'],
+    ['application/pdf', ''],
+    ['application/pdf', 'not a pdf'],
+  ])('rejects a malformed file before download (%s)', async (type, content) => {
+    const file = api.pdfFile(1, job.id);
+    http.expectOne(`/api/v1/recipes/1/pdf-exports/${job.id}/file`).flush(new Blob([content], { type }));
+    await expect(file).rejects.toThrow('Arquivo PDF inválido');
   });
   it.each([true, false])('handles CSRF renewal without replay, success=%s', async (success) => {
     const result = api.remove('recipes', 1, 1);

@@ -10,16 +10,15 @@ import { PdfExport } from '../domain/media';
   providers: [RetryGate],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `<div class="pdf">
-    <button
-      natButton
-      tone="secondary"
-      (click)="start()"
-      [disabled]="busy() || gate.blocked() || state()?.status === 'pending'"
-    >
-      {{ busy() ? 'Preparando…' : 'Preparar PDF' }}
-    </button>
+    @if (!state()) {
+      <button natButton tone="secondary" (click)="start()" [disabled]="busy() || gate.blocked()">
+        {{ busy() ? 'Preparando…' : 'Preparar PDF' }}
+      </button>
+    }
     @if (state()?.status === 'pending') {
       <p role="status">Seu PDF está na fila. Você pode continuar nesta página.</p>
+    }
+    @if (state()?.status === 'pending' || state()?.status === 'failed') {
       <button natButton tone="secondary" (click)="check()" [disabled]="busy() || gate.blocked()">
         Consultar andamento
       </button>
@@ -72,7 +71,7 @@ export class PdfExportComponent {
     });
   }
   async start(): Promise<void> {
-    if (this.busy() || this.gate.blocked() || this.state()?.status === 'pending') return;
+    if (this.busy() || this.gate.blocked() || this.state()) return;
     this.busy.set(true);
     this.message.set('');
     const generation = ++this.generation;
@@ -136,7 +135,9 @@ export class PdfExportComponent {
       const problem = toApiProblem(error);
       this.gate.accept(problem);
       if (problem.status === 404) this.state.set(null);
-      this.message.set(problem.message);
+      this.message.set(
+        problem.status === 404 ? 'O arquivo não está mais disponível. Prepare um novo PDF.' : problem.message,
+      );
     } finally {
       this.busy.set(false);
     }
@@ -144,12 +145,19 @@ export class PdfExportComponent {
   private schedule(): void {
     this.cancelTimer();
     if (this.state()?.status !== 'pending' || document.hidden || this.gate.blocked()) return;
-    if (Date.now() - this.started >= 120000) {
+    const remaining = 120000 - (Date.now() - this.started);
+    if (remaining <= 0) {
       this.message.set('A geração está demorando. Consulte o andamento quando quiser.');
       return;
     }
     const delay = this.attempts === 0 ? 2000 : this.attempts === 1 ? 5000 : 10000;
-    this.timer = setTimeout(() => void this.check(), delay);
+    this.timer = setTimeout(
+      () => {
+        if (Date.now() - this.started >= 120000) this.schedule();
+        else void this.check();
+      },
+      Math.min(delay, remaining),
+    );
   }
   private cancelTimer(): void {
     if (this.timer) clearTimeout(this.timer);

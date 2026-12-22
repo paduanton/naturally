@@ -220,10 +220,15 @@ describe('media components', () => {
     api['pdfFile']!.mockRejectedValueOnce(new HttpErrorResponse({ status: 404 }));
     await click('Baixar PDF');
     expect(api['pdfFile']).toHaveBeenCalledWith(1, job.id);
-    expect(root.textContent).toContain('não foi encontrado');
+    expect(root.textContent).toContain('O arquivo não está mais disponível. Prepare um novo PDF.');
+    expect(root.textContent).not.toContain('Baixar PDF');
     api['exportPdf']!.mockResolvedValueOnce({ ...job, status: 'failed' });
     await click('Preparar PDF');
     expect(root.querySelector('[role=alert]')?.textContent).toContain('Não foi possível gerar');
+    expect(root.textContent).not.toContain('Preparar PDF');
+    await click('Consultar andamento');
+    expect(api['exportPdf']).toHaveBeenCalledTimes(2);
+    expect(root.textContent).toContain('Baixar PDF');
   });
   it('keeps latest gallery results and ignores a late response after destruction', async () => {
     const stale = new Subject<(typeof image)[]>();
@@ -389,6 +394,20 @@ describe('media components', () => {
     await page.check();
     expect(api['pdfStatus']).toHaveBeenCalledTimes(count + 1);
     fixture.destroy();
+  });
+  it('never polls beyond two minutes when the last interval crosses the deadline', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+    api['pdfStatus']!.mockResolvedValue(job);
+    const page = pdf().componentInstance;
+    await page.start();
+    await vi.advanceTimersByTimeAsync(120000);
+    expect(page.message()).toContain('demorando');
+    const count = api['pdfStatus']!.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(10001);
+    expect(api['pdfStatus']).toHaveBeenCalledTimes(count);
+    await page.check();
+    expect(api['pdfStatus']).toHaveBeenCalledTimes(count + 1);
   });
   it('handles unavailable/expired/failed PDF without inventing retry or percentage', async () => {
     const page = pdf().componentInstance;

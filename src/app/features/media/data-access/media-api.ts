@@ -32,19 +32,30 @@ export class MediaApi {
     await firstValueFrom(this.http.get(`${this.base}/auth/csrf-cookie`));
     return parsePdf(await this.write('POST', `/recipes/${recipe}/pdf-exports`, {}));
   }
-  pdfStatus(recipe: number, id: string) {
-    return firstValueFrom(
+  async pdfStatus(recipe: number, id: string) {
+    const status = await firstValueFrom(
       this.http
         .get<unknown>(`${this.base}/recipes/${recipe}/pdf-exports/${encodeURIComponent(id)}`)
         .pipe(map(parsePdf)),
     );
+    if (status.id !== id) throw new Error('Exportação divergente.');
+    return status;
   }
-  pdfFile(recipe: number, id: string) {
-    return firstValueFrom(
+  async pdfFile(recipe: number, id: string) {
+    const file = await firstValueFrom(
       this.http.get(`${this.base}/recipes/${recipe}/pdf-exports/${encodeURIComponent(id)}/file`, {
         responseType: 'blob',
       }),
     );
+    if (file.type.split(';')[0] !== 'application/pdf' || file.size < 5)
+      throw new Error('Arquivo PDF inválido.');
+    const prefix = await new Promise<string | ArrayBuffer | null>((resolve) => {
+      const reader = new FileReader();
+      reader.onloadend = () => resolve(reader.result);
+      reader.readAsText(file.slice(0, 5));
+    });
+    if (prefix !== '%PDF-') throw new Error('Arquivo PDF inválido.');
+    return file;
   }
   private async write(method: string, path: string, body: unknown) {
     try {
