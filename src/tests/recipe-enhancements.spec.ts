@@ -146,7 +146,8 @@ describe('recipe editing and discovery', () => {
     const fixture = TestBed.createComponent(RecipeEditorPage);
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('button[type=submit]').disabled).toBe(true);
+    expect(fixture.nativeElement.querySelector('button[type=submit]')).toBeNull();
+    expect(fixture.nativeElement.textContent).toContain('Tentar carregar a receita');
     await fixture.componentInstance.save();
     expect(api.create).not.toHaveBeenCalled();
   });

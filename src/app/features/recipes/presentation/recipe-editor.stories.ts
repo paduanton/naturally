@@ -2,6 +2,10 @@ import { applicationConfig, Meta, StoryObj } from '@storybook/angular';
 import { contentProviders } from './recipe-card.stories';
 import { RecipeEditorPage } from './recipe-editor.page';
 import { SessionStore } from '../../identity/application/session-store';
+import { ActivatedRoute, convertToParamMap } from '@angular/router';
+import { HttpErrorResponse } from '@angular/common/http';
+import { throwError } from 'rxjs';
+import { RecipeApi } from '../data-access/recipe-api';
 const meta: Meta<RecipeEditorPage> = {
   title: 'Recipes/Pages/Editor',
   component: RecipeEditorPage,
@@ -17,10 +21,23 @@ const meta: Meta<RecipeEditorPage> = {
     docs: {
       description: {
         component:
-          'Editor com prévia local em diálogo. Use as setas de cada linha para reordenar ingredientes e passos. As gravações são separadas e públicas. A confirmação de etapas permite retomar uma falha sem recriar a receita.',
+          'Editor com prévia local em diálogo. Use as setas de cada linha para reordenar ingredientes e passos. As gravações são separadas e públicas. Na mesma edição, salvar de novo envia as etapas pendentes ou alteradas. Ao falhar a leitura, recarregue antes de editar.',
       },
     },
   },
 };
 export default meta;
 export const NewRecipe: StoryObj<RecipeEditorPage> = {};
+export const ReadFailure: StoryObj<RecipeEditorPage> = {
+  decorators: [
+    applicationConfig({
+      providers: [
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ id: '1' }) } } },
+        {
+          provide: RecipeApi,
+          useValue: { detail: () => throwError(() => new HttpErrorResponse({ status: 503 })) },
+        },
+      ],
+    }),
+  ],
+};

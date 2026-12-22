@@ -142,6 +142,56 @@ describe('recipe presentation journeys', () => {
       }),
     );
   });
+  it('recovers just the missing page and keeps the previous results until filters change', () => {
+    api['list']!.mockReturnValueOnce(of({ data: [example], meta: { page: 1, per_page: 12, has_more: true } }))
+      .mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 503 })))
+      .mockReturnValueOnce(
+        of({ data: [example, { ...example, id: 5 }], meta: { page: 2, per_page: 12, has_more: false } }),
+      );
+    const f = TestBed.createComponent(RecipeDirectoryPage);
+    const page = f.componentInstance;
+    page.more();
+    f.detectChanges();
+    expect(page.recipes()).toEqual([example]);
+    f.nativeElement.querySelector('nat-notice button').click();
+    expect(api['list']).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 }));
+    expect(page.recipes().map((r) => r.id)).toEqual([1, 5]);
+    api['list']!.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 503 })));
+    query.next(convertToParamMap({ q: 'nova' }));
+    expect(page.recipes()).toEqual([]);
+  });
+  it('retries only the failed category list without dropping the query or fetching cards again', () => {
+    api['options']!.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 503 })));
+    const f = TestBed.createComponent(RecipeDirectoryPage);
+    query.next(convertToParamMap({ q: 'bolo' }));
+    f.detectChanges();
+    expect(f.nativeElement.textContent).toContain('Recarregar categorias');
+    f.nativeElement.querySelector('nat-notice button').click();
+    expect(api['options']!.mock.calls).toEqual([['categories'], ['meal-types'], ['categories']]);
+    expect(api['list']).toHaveBeenCalledTimes(2);
+    expect(f.componentInstance.categories()).toEqual(['other']);
+    expect(f.componentInstance.form.controls.q.value).toBe('bolo');
+  });
+  it('rejects ambiguous deep links and offers to clear invalid filters without retrying a 422', () => {
+    const f = TestBed.createComponent(RecipeDirectoryPage);
+    for (const params of [{ author_id: '1e2' }, { author_id: '9007199254740993' }, { q: ['bolo', 'sopa'] }]) {
+      query.next(convertToParamMap(params));
+      f.detectChanges();
+      expect(f.nativeElement.textContent).toContain('filtros inválidos');
+      expect(f.componentInstance.recipes()).toEqual([]);
+    }
+    expect(api['list']).toHaveBeenCalledOnce();
+    api['list']!.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 422 })));
+    query.next(convertToParamMap({ sort: 'inválido' }));
+    f.detectChanges();
+    expect(f.nativeElement.textContent).not.toContain('login');
+    f.nativeElement.querySelector('nat-notice button').click();
+    expect(TestBed.inject(Router).navigate).toHaveBeenCalledWith(
+      [],
+      expect.objectContaining({ queryParams: {} }),
+    );
+    expect(api['list']).toHaveBeenCalledTimes(2);
+  });
   it('debounces search and cancels stale requests without presenting an error', async () => {
     vi.useFakeTimers();
     const stale = new Subject<never>();
@@ -170,7 +220,8 @@ describe('recipe presentation journeys', () => {
     expect(fixture.componentInstance.problem()?.status).toBe(503);
     api['options']!.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 503 })));
     const second = TestBed.createComponent(RecipeDirectoryPage);
-    expect(second.componentInstance.problem()?.status).toBe(503);
+    expect(second.componentInstance.optionErrors()['meal-types']?.status).toBe(503);
+    expect(second.componentInstance.problem()).toBeNull();
   });
   function validEditor() {
     const fixture = TestBed.createComponent(RecipeEditorPage);
@@ -195,13 +246,53 @@ describe('recipe presentation journeys', () => {
     expect(page.problem()?.status).toBe(503);
     await page.save();
     expect(api['create']).toHaveBeenCalledOnce();
-    expect(api['update']).toHaveBeenCalledWith(
-      1,
+    expect(api['create']).toHaveBeenCalledWith(
       expect.objectContaining({ cooking_time_seconds: 1800, notes: null }),
     );
+    expect(api['update']).not.toHaveBeenCalled();
+    expect(api['ingredients']).toHaveBeenCalledOnce();
+    expect(api['instructions']).toHaveBeenCalledTimes(2);
     expect(api['tags']).toHaveBeenCalledWith(1, ['caseiro', 'almoço']);
     expect(page.completed()).toEqual(['informações', 'ingredientes', 'preparo', 'tags']);
     expect(page.hasUnsavedChanges()).toBe(false);
+  });
+  it('resends edited fields and does not reuse an earlier confirmation after an uncertain write', async () => {
+    const { page } = validEditor();
+    api['tags']!.mockRejectedValueOnce(new HttpErrorResponse({ status: 503 }));
+    await page.save();
+    expect(page.completed()).toEqual(['informações', 'ingredientes', 'preparo']);
+    page.form.controls.title.setValue('Arroz com alho');
+    page.ingredients.at(0).controls.measure.setValue('2 xícaras');
+    api['ingredients']!.mockRejectedValueOnce(new HttpErrorResponse({ status: 0 }));
+    await page.save();
+    expect(page.completed()).toEqual(['informações']);
+    expect(api['update']).toHaveBeenCalledWith(1, expect.objectContaining({ title: 'Arroz com alho' }));
+    page.ingredients.at(0).controls.measure.setValue('1 xícara');
+    await page.save();
+    expect(api['create']).toHaveBeenCalledOnce();
+    expect(api['update']).toHaveBeenCalledOnce();
+    expect(api['ingredients']).toHaveBeenCalledTimes(3);
+    expect(api['ingredients']).toHaveBeenLastCalledWith(1, [{ measure: '1 xícara', description: 'arroz' }]);
+    expect(api['instructions']).toHaveBeenCalledOnce();
+    expect(api['tags']).toHaveBeenCalledTimes(2);
+  });
+  it('can recover an unavailable edit without presenting an empty form or issuing writes', async () => {
+    Object.defineProperty(TestBed.inject(ActivatedRoute).snapshot, 'paramMap', {
+      value: convertToParamMap({ id: '1' }),
+      configurable: true,
+    });
+    api['detail']!.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 503 })));
+    const f = TestBed.createComponent(RecipeEditorPage);
+    await f.whenStable();
+    f.detectChanges();
+    expect(f.nativeElement.querySelector('form')).toBeNull();
+    f.nativeElement.querySelector('nat-notice button').click();
+    await f.whenStable();
+    f.detectChanges();
+    expect(f.nativeElement.querySelector('input[formControlName=title]').value).toBe(example.title);
+    expect(f.componentInstance.problem()).toBeNull();
+    expect(api['detail']).toHaveBeenCalledTimes(2);
+    expect(api['update']).not.toHaveBeenCalled();
   });
   it('limits collections and tags and guards unsaved navigation', async () => {
     const { page } = validEditor();

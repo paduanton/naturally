@@ -9,12 +9,31 @@ import { RecipePreparationComponent } from './recipe-preparation.component';
 import { ApiProblem, toApiProblem } from '../../../core/api-problem';
 import { ButtonDirective } from '../../../shared/ui/atoms/button.directive';
 import { NoticeComponent } from '../../../shared/ui/molecules/notice.component';
+import { RetryGate } from '../../../core/retry-gate';
+type SaveStep = 'informações' | 'ingredientes' | 'preparo' | 'tags';
 @Component({
   selector: 'nat-recipe-editor',
+  providers: [RetryGate],
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [ReactiveFormsModule, RouterLink, ButtonDirective, NoticeComponent, RecipePreparationComponent],
   host: { '(window:beforeunload)': 'warnBeforeUnload($event)' },
-  template: `@if (sameAuthor()) {
+  template: `@if (sameAuthor() && (loading() || loadFailed())) {
+      <section class="editor">
+        <a routerLink="/recipes">← Explorar receitas</a>
+        <h1>Editar receita</h1>
+        @if (loading()) {
+          <p role="status">Carregando receita…</p>
+        } @else if (problem(); as error) {
+          <nat-notice [message]="error.message" [reference]="error.correlationId">
+            @if (error.status !== 404 && error.status !== 403) {
+              <button natButton tone="secondary" [disabled]="gate.blocked()" (click)="retryLoad()">
+                Tentar carregar a receita
+              </button>
+            }
+          </nat-notice>
+        }
+      </section>
+    } @else if (sameAuthor()) {
       <section class="editor">
         <a routerLink="/recipes">← Explorar receitas</a>
         <p class="eyebrow">DA SUA COZINHA PARA A NOSSA MESA</p>
@@ -23,9 +42,6 @@ import { NoticeComponent } from '../../../shared/ui/molecules/notice.component';
           O salvamento acontece por etapas. Após a criação, a receita fica pública mesmo enquanto ingredientes
           e preparo são salvos.
         </p>
-        @if (loading()) {
-          <p role="status">Carregando receita…</p>
-        }
         @if (problem(); as error) {
           <nat-notice [message]="error.message" [reference]="error.correlationId" />
         }
@@ -217,7 +233,7 @@ import { NoticeComponent } from '../../../shared/ui/molecules/notice.component';
           >
             Prévia da receita
           </button>
-          <button natButton type="submit" [disabled]="blocked()">
+          <button natButton type="submit" [disabled]="blocked() || gate.blocked()">
             {{ busy() ? 'Salvando por etapas…' : id() ? 'Salvar alterações' : 'Criar e salvar receita' }}
           </button>
         </form>
@@ -380,7 +396,9 @@ export class RecipeEditorPage {
   readonly id = signal<number | null>(null);
   readonly busy = signal(false);
   readonly loading = signal(false);
-  private readonly loadFailed = signal(false);
+  readonly loadFailed = signal(false);
+  readonly gate = inject(RetryGate);
+  private readonly confirmed = new Map<SaveStep, string>();
   readonly blocked = computed(() => !this.sameAuthor() || this.busy() || this.loading() || this.loadFailed());
   readonly moveNotice = signal('');
   readonly submitted = signal(false);
@@ -462,8 +480,14 @@ export class RecipeEditorPage {
   warnBeforeUnload(event: BeforeUnloadEvent): void {
     if (this.hasUnsavedChanges()) event.preventDefault();
   }
+  retryLoad(): void {
+    const id = this.id();
+    if (id && this.loadFailed() && !this.gate.blocked()) void this.load(id);
+  }
   private async load(id: number): Promise<void> {
     this.loading.set(true);
+    this.problem.set(null);
+    this.loadFailed.set(false);
     try {
       const recipe = await firstValueFrom(this.api.detail(id));
       this.form.patchValue({
@@ -483,7 +507,7 @@ export class RecipeEditorPage {
       this.form.markAsPristine();
     } catch (error) {
       this.loadFailed.set(true);
-      this.problem.set(toApiProblem(error));
+      this.showProblem(error);
     } finally {
       this.loading.set(false);
     }
@@ -492,7 +516,7 @@ export class RecipeEditorPage {
     return this.sameAuthor() && (this.busy() || this.form.dirty);
   }
   async save(): Promise<void> {
-    if (this.blocked()) return;
+    if (this.blocked() || this.gate.blocked()) return;
     this.submitted.set(true);
     this.form.markAllAsTouched();
     if (this.form.invalid) return;
@@ -525,29 +549,46 @@ export class RecipeEditorPage {
     this.problem.set(null);
     this.completed.set([]);
     try {
+      await this.saveStep('informações', input, async () => {
+        const id = this.id();
+        const recipe = id ? await this.api.update(id, input) : await this.api.create(input);
+        this.id.set(recipe.id);
+      });
       const id = this.id();
-      const recipe = id ? await this.api.update(id, input) : await this.api.create(input);
-      this.id.set(recipe.id);
-      this.completed.set(['informações']);
+      if (!id || !this.canContinue()) return;
+      await this.saveStep('ingredientes', value.ingredients, () =>
+        this.api.ingredients(id, value.ingredients),
+      );
       if (!this.canContinue()) return;
-      await this.api.ingredients(recipe.id, value.ingredients);
-      this.completed.update((steps) => [...steps, 'ingredientes']);
+      await this.saveStep('preparo', value.instructions, () => this.api.instructions(id, value.instructions));
       if (!this.canContinue()) return;
-      await this.api.instructions(recipe.id, value.instructions);
-      this.completed.update((steps) => [...steps, 'preparo']);
-      if (!this.canContinue()) return;
-      await this.api.tags(recipe.id, tags);
-      this.completed.update((steps) => [...steps, 'tags']);
+      await this.saveStep('tags', tags, () => this.api.tags(id, tags));
       if (!this.canContinue()) return;
       this.form.markAsPristine();
       this.busy.set(false);
-      await this.router.navigate(['/recipes', recipe.id]);
+      await this.router.navigate(['/recipes', id]);
     } catch (error) {
-      this.problem.set(toApiProblem(error));
+      this.showProblem(error);
       this.form.markAsDirty();
     } finally {
       this.busy.set(false);
     }
+  }
+  private showProblem(error: unknown): void {
+    const problem = toApiProblem(error);
+    this.gate.accept(problem);
+    this.problem.set(problem);
+  }
+  // Only this editor instance remembers acknowledged payloads. Invalidate the
+  // old confirmation before a changed write whose outcome may be unknown.
+  private async saveStep(step: SaveStep, payload: unknown, write: () => Promise<unknown>): Promise<void> {
+    const snapshot = JSON.stringify(payload);
+    if (this.confirmed.get(step) !== snapshot) {
+      this.confirmed.delete(step);
+      await write();
+      this.confirmed.set(step, snapshot);
+    }
+    this.completed.update((steps) => [...steps, step]);
   }
   private canContinue(): boolean {
     return !this.lifetime.destroyed && this.sameAuthor();

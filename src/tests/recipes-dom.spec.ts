@@ -189,11 +189,14 @@ describe('recipe DOM journeys', () => {
       input.dispatchEvent(new Event('input', { bubbles: true }));
     }
     fixture.nativeElement.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true }));
+    await vi.waitFor(() => expect(api['tags']).toHaveBeenCalledOnce());
     await settle(fixture);
     expect(api['create']).toHaveBeenCalledWith(
       expect.objectContaining({ title: 'Arroz', cooking_time_seconds: 1800 }),
     );
-    expect(fixture.nativeElement.textContent).toContain('Etapas confirmadas');
+    expect(fixture.nativeElement.textContent).toContain(
+      'Etapas confirmadas: informações, ingredientes, preparo, tags.',
+    );
   });
   it('renders optional detail content and requires native confirmation before removal', async () => {
     const fixture = TestBed.createComponent(RecipeDetailPage);

@@ -1,16 +1,20 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
+import { appendPage } from '../../../core/append-page';
+import { RetryGate } from '../../../core/retry-gate';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { catchError, debounceTime, distinctUntilChanged, map, of, Subject, switchMap } from 'rxjs';
+import { catchError, debounceTime, distinctUntilChanged, EMPTY, map, of, Subject, switchMap } from 'rxjs';
 import { ApiProblem, toApiProblem } from '../../../core/api-problem';
 import { ButtonDirective } from '../../../shared/ui/atoms/button.directive';
 import { NoticeComponent } from '../../../shared/ui/molecules/notice.component';
 import { RecipeApi } from '../data-access/recipe-api';
 import { categoryLabels, mealLabels, Recipe, RecipeQuery } from '../domain/recipe';
 import { RecipeCardComponent } from './recipe-card.component';
+type ReferenceList = 'categories' | 'meal-types';
 @Component({
   selector: 'nat-recipe-directory',
+  providers: [RetryGate],
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [ReactiveFormsModule, RouterLink, RecipeCardComponent, ButtonDirective, NoticeComponent],
   template: `<section class="directory">
@@ -79,10 +83,28 @@ import { RecipeCardComponent } from './recipe-card.component';
         <button type="button" class="clear" (click)="clearFilters()">Limpar filtros</button>
       </div>
     }
-    @if (problem(); as error) {
-      <nat-notice [message]="error.message" [reference]="error.correlationId"
-        ><button natButton tone="secondary" (click)="reload()">Tentar novamente</button></nat-notice
+    @for (kind of references; track kind) {
+      @if (optionErrors()[kind]; as issue) {
+        <nat-notice [message]="issue.message" [reference]="issue.correlationId">
+          <button natButton tone="secondary" (click)="loadOptions(kind)" [disabled]="gate.blocked()">
+            {{ kind === 'categories' ? 'Recarregar categorias' : 'Recarregar refeições' }}
+          </button>
+        </nat-notice>
+      }
+    }
+    @if (invalidFilters() || problem()?.status === 422) {
+      <nat-notice
+        message="Há filtros inválidos nesta busca. Revise os campos ou retire os filtros."
+        [reference]="problem()?.correlationId"
       >
+        <button natButton tone="secondary" (click)="clearFilters()">Mostrar todas as receitas</button>
+      </nat-notice>
+    } @else if (problem(); as error) {
+      <nat-notice [message]="error.message" [reference]="error.correlationId">
+        <button natButton tone="secondary" (click)="retry()" [disabled]="gate.blocked()">
+          Tentar novamente
+        </button>
+      </nat-notice>
     }
     <div class="grid" [attr.aria-busy]="busy()">
       @for (recipe of recipes(); track recipe.id) {
@@ -91,13 +113,13 @@ import { RecipeCardComponent } from './recipe-card.component';
     </div>
     @if (busy()) {
       <p role="status">Preparando as receitas…</p>
-    } @else if (!recipes().length && !problem()) {
+    } @else if (!recipes().length && !problem() && !invalidFilters()) {
       <div class="empty">
         <h2>Ainda não encontramos essa combinação.</h2>
         <p>Experimente uma busca mais ampla ou outra categoria.</p>
       </div>
     }
-    @if (hasMore()) {
+    @if (hasMore() && !problem()) {
       <button natButton tone="secondary" (click)="more()" [disabled]="busy()">Carregar mais receitas</button>
     }
   </section>`,
@@ -237,7 +259,11 @@ export class RecipeDirectoryPage {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly destroy = inject(DestroyRef);
-  private readonly requests = new Subject<RecipeQuery>();
+  private readonly requests = new Subject<RecipeQuery | null>();
+  readonly gate = inject(RetryGate);
+  readonly references = ['categories', 'meal-types'] as const;
+  readonly optionErrors = signal<Partial<Record<ReferenceList, ApiProblem>>>({});
+  readonly invalidFilters = signal(false);
   private query: RecipeQuery = {};
   readonly chips = signal<{ key: string; label: string }[]>([]);
   private page = 1;
@@ -259,8 +285,9 @@ export class RecipeDirectoryPage {
     this.requests
       .pipe(
         switchMap((query) => {
-          this.busy.set(true);
+          this.busy.set(!!query);
           this.problem.set(null);
+          if (!query) return EMPTY;
           return this.api.list(query).pipe(
             map((result) => ({ result, error: null })),
             catchError((error: unknown) => of({ result: null, error })),
@@ -271,20 +298,31 @@ export class RecipeDirectoryPage {
       .subscribe(({ result, error }) => {
         this.busy.set(false);
         if (result) {
-          this.recipes.update((current) =>
-            result.meta.page === 1 ? result.data : [...current, ...result.data],
-          );
+          this.recipes.update((current) => appendPage(current, result.data));
           this.hasMore.set(result.meta.has_more);
-          this.page = result.meta.page;
-        } else this.problem.set(toApiProblem(error));
+          this.page = result.meta.page + 1;
+        } else {
+          const problem = toApiProblem(error);
+          this.gate.accept(problem);
+          this.problem.set(problem);
+        }
       });
     this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) => {
+      const author = params.get('author_id');
+      const validAuthor =
+        author !== null && /^[1-9]\d*$/.test(author) && Number.isSafeInteger(Number(author));
+      this.invalidFilters.set(
+        (author !== null && !validAuthor) ||
+          ['q', 'tag', 'author_id', 'category', 'meal_type', 'sort'].some(
+            (key) => params.getAll(key).length > 1,
+          ),
+      );
       this.query = {
         q: params.get('q') ?? '',
         category: params.get('category') ?? '',
         meal_type: params.get('meal_type') ?? '',
         sort: params.get('sort') ?? '-created_at',
-        ...(params.get('author_id') ? { author_id: Number(params.get('author_id')) } : {}),
+        ...(validAuthor ? { author_id: Number(author) } : {}),
         ...(params.get('tag') ? { tag: params.get('tag') ?? '' } : {}),
       };
       const { q, category, meal_type, sort, tag, author_id } = this.query;
@@ -317,26 +355,31 @@ export class RecipeDirectoryPage {
       );
       this.reload();
     });
-    this.form.valueChanges
+    this.route.queryParamMap
       .pipe(
-        debounceTime(300),
-        distinctUntilChanged((a, b) => JSON.stringify(a) === JSON.stringify(b)),
+        switchMap(() =>
+          this.form.valueChanges.pipe(
+            debounceTime(300),
+            distinctUntilChanged((a, b) => JSON.stringify(a) === JSON.stringify(b)),
+          ),
+        ),
         takeUntilDestroyed(),
       )
       .subscribe(() => void this.search());
+    for (const kind of this.references) this.loadOptions(kind);
+  }
+  loadOptions(kind: ReferenceList) {
+    this.optionErrors.update((current) => ({ ...current, [kind]: undefined }));
     this.api
-      .options('categories')
+      .options(kind)
       .pipe(takeUntilDestroyed(this.destroy))
       .subscribe({
-        next: (values) => this.categories.set(values),
-        error: (error: unknown) => this.problem.set(toApiProblem(error)),
-      });
-    this.api
-      .options('meal-types')
-      .pipe(takeUntilDestroyed(this.destroy))
-      .subscribe({
-        next: (values) => this.meals.set(values),
-        error: (error: unknown) => this.problem.set(toApiProblem(error)),
+        next: (values) => (kind === 'categories' ? this.categories : this.meals).set(values),
+        error: (error: unknown) => {
+          const problem = toApiProblem(error);
+          this.gate.accept(problem);
+          this.optionErrors.update((current) => ({ ...current, [kind]: problem }));
+        },
       });
   }
   removeFilter(key: string) {
@@ -354,11 +397,17 @@ export class RecipeDirectoryPage {
   }
   reload(): void {
     this.page = 1;
+    this.recipes.set([]);
     this.hasMore.set(false);
-    this.requests.next({ ...this.query, page: 1, per_page: 12 });
+    this.requestPage();
+  }
+  private requestPage() {
+    this.requests.next(this.invalidFilters() ? null : { ...this.query, page: this.page, per_page: 12 });
+  }
+  retry(): void {
+    if (this.problem() && !this.gate.blocked()) this.requestPage();
   }
   more(): void {
-    if (!this.busy() && this.hasMore())
-      this.requests.next({ ...this.query, page: this.page + 1, per_page: 12 });
+    if (!this.busy() && this.hasMore() && !this.problem()) this.requestPage();
   }
 }
