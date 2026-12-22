@@ -24,4 +24,6 @@ start([
   'localhost',
   '--proxy-config',
   'proxy.mock.conf.cjs',
+  // Keep a stable build during browser tests while retaining live reload for developers.
+  ...(process.argv.includes('--e2e') ? ['--no-hmr', '--no-live-reload'] : []),
 ]);

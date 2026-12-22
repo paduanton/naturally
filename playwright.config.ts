@@ -12,7 +12,7 @@ export default defineConfig({
   use: { baseURL: 'http://localhost:4200', trace: 'off' },
   projects: [{ name: 'chromium-mock', use: { ...devices['Desktop Chrome'] } }],
   webServer: {
-    command: 'npm run dev:mock',
+    command: 'npm run dev:mock -- --e2e',
     url: 'http://localhost:4200',
     reuseExistingServer: false,
     timeout: 120000,
