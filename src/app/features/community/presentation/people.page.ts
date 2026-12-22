@@ -1,4 +1,6 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, effect, inject, signal, untracked } from '@angular/core';
+import { appendPage } from '../../../core/append-page';
+import { RetryGate } from '../../../core/retry-gate';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -12,6 +14,7 @@ import { NoticeComponent } from '../../../shared/ui/molecules/notice.component';
 import { ImageGalleryComponent } from '../../media/presentation/image-gallery.component';
 @Component({
   selector: 'nat-people-page',
+  providers: [RetryGate],
   imports: [FormsModule, RouterLink, ButtonDirective, NoticeComponent, ImageGalleryComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `<section class="people">
@@ -27,28 +30,37 @@ import { ImageGalleryComponent } from '../../media/presentation/image-gallery.co
       </p>
       @if (session.account() && session.account()?.id !== person.id) {
         <div class="actions">
-          <button natButton (click)="follow(true)" [disabled]="busy()">Seguir pessoa</button
-          ><button natButton tone="secondary" (click)="follow(false)" [disabled]="busy()">
+          <button natButton (click)="follow(true)" [disabled]="busy() || gate.blocked() || readFailed()">
+            Seguir pessoa</button
+          ><button
+            natButton
+            tone="secondary"
+            (click)="follow(false)"
+            [disabled]="busy() || gate.blocked() || readFailed()"
+          >
             Deixar de seguir
           </button>
         </div>
       }
-      <div class="actions" aria-label="Relações">
+      <div class="actions" role="group" aria-label="Relações">
         <button
           natButton
           [tone]="connection === 'followers' ? 'primary' : 'secondary'"
+          [attr.aria-pressed]="connection === 'followers'"
           (click)="selectConnection('followers')"
         >
           Seguidores</button
         ><button
           natButton
           [tone]="connection === 'following' ? 'primary' : 'secondary'"
+          [attr.aria-pressed]="connection === 'following'"
           (click)="selectConnection('following')"
         >
           Seguindo</button
         ><button
           natButton
           [tone]="connection === 'friends' ? 'primary' : 'secondary'"
+          [attr.aria-pressed]="connection === 'friends'"
           (click)="selectConnection('friends')"
         >
           Amigos
@@ -77,9 +89,13 @@ import { ImageGalleryComponent } from '../../media/presentation/image-gallery.co
       <p role="status">{{ message() }}</p>
     }
     @if (error()) {
-      <nat-notice [message]="error()"
-        ><button natButton tone="secondary" (click)="reload()">Tentar novamente</button></nat-notice
-      >
+      <nat-notice [message]="error()">
+        @if (readFailed()) {
+          <button natButton tone="secondary" [disabled]="gate.blocked()" (click)="retry()">
+            Tentar novamente
+          </button>
+        }
+      </nat-notice>
     }
     <ul class="cards">
       @for (person of people(); track person.id) {
@@ -96,7 +112,7 @@ import { ImageGalleryComponent } from '../../media/presentation/image-gallery.co
     } @else if (!people().length && !error()) {
       <p>Ainda não há pessoas nesta seleção.</p>
     }
-    @if (hasMore()) {
+    @if (hasMore() && !readFailed()) {
       <button natButton tone="secondary" (click)="more()" [disabled]="busy()">Ver mais pessoas</button>
     }
   </section>`,
@@ -141,6 +157,7 @@ import { ImageGalleryComponent } from '../../media/presentation/image-gallery.co
       gap: 1rem;
     }
     .cards a {
+      overflow-wrap: anywhere;
       display: grid;
       padding: 1.5rem;
       background: var(--surface);
@@ -164,6 +181,8 @@ import { ImageGalleryComponent } from '../../media/presentation/image-gallery.co
   `,
 })
 export class PeoplePage {
+  readonly gate = inject(RetryGate);
+  readonly readFailed = signal(false);
   private readonly api = inject(CommunityApi);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
@@ -179,13 +198,27 @@ export class PeoplePage {
   connection: 'followers' | 'following' | 'friends' = 'followers';
   mutual = false;
   private page = 1;
+  private submitted = '';
   private generation = 0;
   constructor() {
+    let owner = this.session.account()?.id;
+    effect(() => {
+      const next = this.session.account()?.id;
+      if (owner === next) return;
+      owner = next;
+      untracked(() => {
+        this.mutual = false;
+        this.reload();
+      });
+    });
     combineLatest([this.route.paramMap, this.route.queryParamMap])
       .pipe(takeUntilDestroyed())
       .subscribe(([params, query]) => {
         this.username = params.get('username') ?? '';
         this.query = query.get('q') ?? '';
+        this.submitted = this.query;
+        this.mutual = false;
+        this.connection = 'followers';
         this.profile.set(null);
         this.reload();
       });
@@ -203,23 +236,25 @@ export class PeoplePage {
   }
   reload(): void {
     this.page = 1;
+    this.message.set('');
     this.people.set([]);
     this.hasMore.set(false);
     void this.load();
   }
   more(): void {
-    if (!this.busy() && this.hasMore()) {
-      this.page++;
-      void this.load();
-    }
+    if (!this.busy() && this.hasMore() && !this.readFailed()) void this.load();
+  }
+  retry(): void {
+    if (this.readFailed() && !this.gate.blocked()) void this.load();
   }
   private async load(): Promise<void> {
     const generation = ++this.generation;
+    this.readFailed.set(false);
     this.busy.set(true);
     this.error.set('');
     try {
       if (this.username) {
-        const person = await firstValueFrom(this.api.profile(this.username));
+        const person = this.profile() ?? (await firstValueFrom(this.api.profile(this.username)));
         if (generation !== this.generation) return;
         this.profile.set(person);
         const result = await firstValueFrom(
@@ -231,32 +266,43 @@ export class PeoplePage {
           ),
         );
         if (generation !== this.generation) return;
-        this.people.update((items) => (this.page === 1 ? result.data : [...items, ...result.data]));
+        this.people.update((items) => appendPage(items, result.data));
         this.hasMore.set(result.data.length === result.per_page);
       } else {
-        const result = await firstValueFrom(this.api.people(this.query, this.page));
+        const result = await firstValueFrom(this.api.people(this.submitted, this.page));
         if (generation !== this.generation) return;
-        this.people.update((items) => (result.meta.page === 1 ? result.data : [...items, ...result.data]));
+        this.people.update((items) => appendPage(items, result.data));
         this.hasMore.set(result.meta.has_more);
       }
+      this.page++;
     } catch (error) {
-      if (generation === this.generation) this.error.set(toApiProblem(error).message);
+      if (generation !== this.generation) return;
+      const problem = toApiProblem(error);
+      this.readFailed.set(true);
+      this.gate.accept(problem);
+      this.error.set(problem.message);
     } finally {
       if (generation === this.generation) this.busy.set(false);
     }
   }
   async follow(enabled: boolean): Promise<void> {
     const person = this.profile();
-    if (!person || this.busy()) return;
+    if (!person || this.busy() || this.gate.blocked() || this.readFailed()) return;
+    const generation = this.generation;
     this.busy.set(true);
+    this.message.set('');
     this.error.set('');
     try {
       await this.api.follow(person.id, enabled);
+      if (generation !== this.generation) return;
       this.message.set(enabled ? 'Você agora segue esta pessoa.' : 'Você deixou de seguir esta pessoa.');
     } catch (error) {
-      this.error.set(toApiProblem(error).message);
+      if (generation !== this.generation) return;
+      const problem = toApiProblem(error);
+      this.gate.accept(problem);
+      this.error.set(problem.message);
     } finally {
-      this.busy.set(false);
+      if (generation === this.generation) this.busy.set(false);
     }
   }
 }

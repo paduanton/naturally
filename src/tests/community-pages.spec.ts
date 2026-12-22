@@ -97,6 +97,73 @@ describe('community journeys', () => {
     await fixture.whenStable();
     expect(page.people().map((item) => item.id)).toEqual([2, 4]);
   });
+  it('retries the missing directory page for the submitted search and ignores overlapping entries', async () => {
+    query.next(convertToParamMap({ q: 'Ana' }));
+    const fixture = TestBed.createComponent(PeoplePage);
+    await fixture.whenStable();
+    const page = fixture.componentInstance;
+    page.hasMore.set(true);
+    page.query = 'editei sem enviar';
+    api['people']!.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 503 })));
+    page.more();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(page.people()).toEqual([person]);
+    api['people']!.mockReturnValueOnce(
+      of({
+        data: [person, { ...person, id: 4, username: 'outra' }],
+        meta: { page: 2, per_page: 20, has_more: false },
+      }),
+    );
+    fixture.nativeElement.querySelector('nat-notice button').click();
+    await fixture.whenStable();
+    expect(api['people']!.mock.calls).toEqual([
+      ['Ana', 1],
+      ['Ana', 2],
+      ['Ana', 2],
+    ]);
+    expect(page.people().map((p) => p.id)).toEqual([2, 4]);
+  });
+  it('keeps a slow follow result from affecting another profile or its pending list', async () => {
+    params.next(convertToParamMap({ username: person.username }));
+    const fixture = TestBed.createComponent(PeoplePage);
+    await fixture.whenStable();
+    const page = fixture.componentInstance;
+    let finish!: () => void;
+    api['follow']!.mockReturnValueOnce(new Promise<void>((resolve) => (finish = resolve)));
+    const action = page.follow(true);
+    const later = new Subject<typeof person>();
+    api['profile']!.mockReturnValueOnce(later);
+    page.mutual = true;
+    params.next(convertToParamMap({ username: 'nova' }));
+    finish();
+    await action;
+    expect(page.message()).toBe('');
+    expect(page.busy()).toBe(true);
+    later.next({ ...person, id: 4, username: 'nova' });
+    await fixture.whenStable();
+    expect(api['connections']).toHaveBeenLastCalledWith(4, 'followers', 1, undefined);
+  });
+  it('drops mutual results and pending follows when the viewer changes', async () => {
+    params.next(convertToParamMap({ username: person.username }));
+    const f = TestBed.createComponent(PeoplePage);
+    await f.whenStable();
+    const page = f.componentInstance;
+    page.mutual = true;
+    page.selectConnection('friends');
+    await f.whenStable();
+    let fail!: (reason: unknown) => void;
+    api['follow']!.mockReturnValueOnce(new Promise<void>((_, reject) => (fail = reject)));
+    const writing = page.follow(true);
+    account.set(null);
+    f.detectChanges();
+    fail(new HttpErrorResponse({ status: 403 }));
+    await writing;
+    await f.whenStable();
+    expect(page.error()).toBe('');
+    expect(page.mutual).toBe(false);
+    expect(api['connections']).toHaveBeenLastCalledWith(2, 'friends', 1, undefined);
+  });
   it('loads public connections, mutual connections and explicit follow/unfollow', async () => {
     params.next(convertToParamMap({ username: 'anacozinha' }));
     const fixture = TestBed.createComponent(PeoplePage);
