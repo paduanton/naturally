@@ -1,5 +1,40 @@
 # Validação local do BFF
 
+## Recuperação de falhas após o C68 · 18/12/2026
+
+Base `ee54d36` com alterações locais. O alvo foi o candidato do manifesto,
+em `.cache/bff-integration`, com banco, Redis, Mailpit e worker das filas
+`pdf,default`. Foram reconferidos os 459 arquivos de aplicação, as rotas e
+os quatro contratos da cópia contra a origem. O inventário do Laravel conferiu
+com as 86 operações em `node tools/operations.mjs .cache/c69-routes.json`.
+O ramo `c314a6d` não inclui esses quatro módulos integrados.
+
+Após iniciar o projeto isolado como documentado abaixo, execute em série:
+
+```powershell
+npm run test:e2e:bff -- --grep 'descoberta pública|receita própria|publicação recupera|galeria do perfil|diretório privado' --reporter=list --output=test-results/c69-bff
+npm run test:e2e:bff -- --grep 'publicação recupera|receita própria|editor separa contas' --reporter=list --output=test-results/c72-bff
+```
+
+O primeiro recorte passou em 6/6. O segundo, após ajustar o editor, passou
+em 3/3 e repete dois casos do primeiro. Logs em `.cache/c69-bff.log` e
+`.cache/c72-bff.log`. O worker e os quatro serviços foram encerrados, com
+volumes preservados. A conferência não repete a suíte social do C68.
+
+- O Laravel recusou a ordenação inválida com 422. Uma única resposta 503
+  de categorias foi injetada pelo Playwright. O recarregamento de categorias
+  atingiu a API sem repetir a busca de receitas.
+- A primeira escrita de instruções recebeu um 503 injetado. Ao salvar de
+  novo, o teste contou um único POST de criação, um PUT de ingredientes e
+  nenhum PATCH de metadados durante a jornada inteira.
+- A edição real da receita em uma segunda aba tornou o arquivo pronto da
+  primeira aba indisponível. O GET recebeu 404, sem interceptação. Depois de
+  uma nova solicitação explícita, a fila gerou o PDF e o navegador concluiu
+  o download. O caso reproduz a invalidação de `QueuedRecipePdfTest`.
+- Também foram conferidos o diretório autenticado, o perfil público, as
+  imagens, o vínculo entre pessoas, as relações em comum, contato e troca
+  de conta com o editor aberto. Os resultados são locais, sem deploy.
+
 ## Candidato integrado em 18/12/2026 · America/Sao_Paulo
 
 No frontend `7942579` com mudanças locais, a cópia isolada do candidato

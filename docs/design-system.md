@@ -30,6 +30,24 @@ ou de fixtures licenciadas, nunca de URLs aleatórias em produção.
 
 ## Componentes e catálogo
 
+### Recuperação de falhas
+
+As páginas usam o aviso compartilhado junto à ação que pode recuperar os
+dados. Preserve os cartões carregados quando falhar a próxima página e
+identifique o filtro a recarregar pelo nome. Os controles de relações
+expõem a seleção com `aria-pressed`. O editor aguarda os dados antes de
+oferecer campos de edição. A exportação com falha permite consultar o
+estado do mesmo pedido, sem oferecer reprocessamento.
+
+| Story | Comportamento a conferir |
+|---|---|
+| `Recipes/Pages/Directory/PartialFilters` | Recarregar categorias pelo teclado mantém o cartão visível. |
+| `Community/Pages/People/Unavailable` | O aviso mantém o campo de busca e oferece nova leitura. |
+| `Recipes/Pages/Editor/ReadFailure` | Falha de leitura sem formulário vazio nem ação de salvar. |
+| `Media/Organisms/PdfExport/Failed` | O aviso convive com o botão de consulta, sem download ou nova criação. |
+
+### Convenções do catálogo
+
 Uma entrada canônica por componente real, classificada por domínio e nível Atomic.
 Documentar inputs/outputs, propósito, exemplo mínimo, variações, estados pertinentes,
 tokens, teclado, foco, responsividade e limitações. Páginas usam adaptadores sintéticos

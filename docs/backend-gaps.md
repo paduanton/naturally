@@ -1,5 +1,20 @@
 # Lacunas e propostas para o BFF
 
+## Nova conferência após o C68 · 18/12/2026
+
+O HEAD local e `origin/feature/modernize-naturally` chegaram a
+`c314a6dd3ed724ab47c9c3e9ce93b0f8b0bdb6a2`. A diferença desde `10055ab`
+atinge apenas `.github/workflows/runtime.yml` e aumenta o tempo do job de
+cobertura. O runtime e o lockfile continuam iguais aos que foram testados
+em `10055ab`. Não há novo contrato para incorporar. `main` e
+`release/naturally-modernization` permaneceram em `4e96fcf`.
+
+As comparações de HEAD, árvore local e candidato mantêm os resultados da
+conferência abaixo. Em particular, os retornos de navegação por e-mail e
+OAuth e as capacidades de acesso continuam pendentes. O uso de uma fila
+real na [validação local](bff-validation.md) comprova o fluxo de PDF do
+candidato. Não existe endpoint público para reprocessar a exportação falha.
+
 ## Conferência de 18/12/2026
 
 O remoto ainda aponta para `10055ab` em `feature/modernize-naturally` e

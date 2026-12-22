@@ -1,5 +1,52 @@
 # Naturally — estado da modernização
 
+## Etapa 8 · após C68 em 18/12/2026 (America/Sao_Paulo)
+
+Base do frontend em `ee54d36`, igual a `origin/master`, com
+[CI de C68 aprovado](https://github.com/paduanton/naturally/actions/runs/50374931560).
+As mudanças abaixo estão no worktree do frontend. O backend permanece em
+somente leitura. O plano local continua ignorado.
+
+- O ramo remoto e o HEAD local do servidor passaram a `c314a6d`, com mudança
+  exclusiva no tempo do job de cobertura. Os contratos têm as mesmas
+  [pendências de integração](backend-gaps.md). A comparação completa confere
+  no candidato e continua divergente nos alvos `head` e `worktree`.
+- Diretório e busca retomam a página correta sem repetir cartões. Falhas
+  de categorias ou refeições permitem recarregar apenas os filtros afetados.
+  O editor aguarda os dados antes de exibir o formulário e preserva as
+  confirmações entre tentativas. O PDF respeita o prazo de consulta,
+  verifica o identificador e o arquivo, e orienta uma nova solicitação
+  quando a receita muda. Ver [comportamentos e limites](api-integration.md).
+- Candidato isolado no Chromium com fila real. [Recortes do BFF](bff-validation.md)
+  passaram em 6/6 e 3/3, com dois testes repetidos. O serviço de OAuth
+  simulado não foi necessário para esses fluxos. Serviços encerrados.
+
+| Verificação local com Node 26.15.0 | Resultado |
+|---|---|
+| Angular CLI `test --watch=false --coverage` e `node tools/coverage.mjs` | 365/365 em 23 arquivos de teste. Linhas 99,41%, instruções 98,79%, funções 99,53% e ramificações 96,86%. Os 56 arquivos elegíveis cumpriram os quatro limites individuais. |
+| Testes do mock e dos contratos | 20/20 no mock HTTP e 5/5 nas ferramentas. Quatro snapshots conferidos e 86 operações no inventário de rotas. |
+| Playwright com mock | 23/23 em Chromium e 36/36 em Firefox e WebKit. Inclui cadastro, acessibilidade, filtros recusados, recuperação de falha parcial e invalidação do PDF em outra aba. |
+| Regressão visual | 2/2 em Chromium. Login e descoberta conferidos em 390 e 1440 px sem alterar referências. Log em `.cache/c73-visual.log`. |
+| `catalog:check`, `build-storybook`, `test:stories` | 30/30 componentes e diretivas, 60/60 stories renderizadas. Conferência de larguras 390 e 1280 px em três novos estados e recuperação das categorias por teclado. |
+| Verificações estáticas e build | TypeScript da aplicação e da jornada alterada, ESLint, Prettier, compilação de produção e `git diff --check` aprovados. |
+
+A execução do Firefox registrou uma rejeição na importação de um módulo
+de recarregamento do Angular durante o cadastro. O servidor iniciado pelo
+Playwright com `npm run dev:mock -- --e2e` desabilita HMR e live reload.
+O desenvolvimento com `npm run dev:mock` preserva o comportamento anterior.
+O recorte de cadastro e acessibilidade no Firefox passou novamente em 4/4
+sem a rejeição. Evidências na pasta ignorada `.cache`, em `c72-coverage.log`,
+`c72-e2e.log`, `c72-browsers.log`, `c72-stories.log` e `c73-firefox.log`.
+O mapa dos lotes propostos está em `.cache/revisao-commits/proposta-C69-C74.csv`.
+
+Próximo passo de integração. Comparar o próximo runtime versionado com o
+manifesto e o inventário. Incorporar apenas diferenças confirmadas e
+reexecutar no ambiente isolado com fila. Pendentes a revisão integrada,
+os 13 contratos provisórios, os retornos por navegação, as capacidades da
+conta e a homologação OAuth real. Para produção, permanecem a confirmação
+do JWT histórico pelo responsável, OIDC, DNS, TLS, AKS e os testes de
+promoção e rollback. A aprovação anterior cobriu até C68.
+
 ## Etapa 8 · revisão de 18/12/2026 (America/Sao_Paulo)
 
 Base `master` e `origin/master` em `7942579`. C59–C64 enviados e

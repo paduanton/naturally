@@ -89,6 +89,43 @@ a sequência. Uma requisição já enviada ainda pode ser concluída no BFF e a 
 pode estar pública. Não há cancelamento retroativo nem garantia de atomicidade.
 O servidor continua responsável por validar autoria e sessão em cada etapa.
 
+Uma falha em `GET /recipes/{id}` impede montar o formulário de edição.
+Uma nova leitura explícita recupera erros transitórios. No envio, o editor
+guarda em memória apenas durante a edição os valores confirmados de cada etapa.
+Ao salvar novamente depois de uma falha parcial, mantém o ID criado, pula
+etapas confirmadas sem mudança e envia as alteradas ou pendentes. Uma tentativa
+de gravar um valor diferente invalida a confirmação anterior antes da chamada.
+Isso cobre a perda da resposta mesmo quando a pessoa desfaz a alteração depois.
+O controle não garante idempotência se o próprio POST de criação perder a resposta.
+Não há repetição automática ou proteção contra alterações concorrentes no BFF.
+
+### Recuperação de buscas e páginas
+
+- `GET /recipes` e `GET /users` usam `meta.has_more`. As relações usam
+  `page` e `per_page`. Ao falhar uma página, a consulta explícita preserva
+  os cartões anteriores e busca a mesma página. O diretório de pessoas usa
+  o termo confirmado na URL, mesmo que o campo já tenha sido editado. IDs
+  repetidos atualizam o cartão sem duplicá-lo nem mudar sua posição.
+- Parâmetros repetidos ou um `author_id` incompatível com um inteiro positivo
+  representável no cliente não geram uma busca ambígua. Em 422, a interface
+  oferece limpar os filtros. A validação de domínio permanece em
+  `Recipes/Http/RecipeQueryRequest.php` e na aplicação do candidato.
+- Falhas de `GET /recipes/categories` e `GET /recipes/meal-types` são
+  independentes da lista. Cada ação recarrega somente a referência indicada.
+  Uma troca de perfil invalida o retorno de seguir ou deixar de seguir.
+  A troca de conta também limpa a seleção de relações em comum.
+
+### PDF da versão atual da receita
+
+Ao atingir dois minutos, a consulta automática termina inclusive quando o
+próximo intervalo atravessaria o limite. Uma consulta explícita continua
+disponível em `pending` ou `failed` e envia apenas GET. O cliente exige
+que o ID da resposta coincida com o solicitado. Para o arquivo, verifica
+`application/pdf` e o prefixo `%PDF-` antes de oferecer o download. Isso
+detecta respostas inesperadas do gateway e não substitui a validação do PDF
+no servidor. Um 404 descarta o arquivo indisponível e permite solicitar outro
+explicitamente. Ver `QueuedRecipePdfTest` no candidato.
+
 ### Fontes e conferência
 
 - `contracts/frontend-operations.json` associa as 86 operações de negócio do candidato
