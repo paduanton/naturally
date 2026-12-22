@@ -28,6 +28,38 @@ test('descoberta pública preserva filtros e detalhe ausente tem erro recuperáv
   await expect(page.getByRole('link', { name: 'Explorar receitas' })).toBeVisible();
 });
 
+test('descoberta pública recupera filtros recusados e recarrega só as categorias ausentes', async ({
+  page,
+}) => {
+  let lists = 0;
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname === '/api/v1/recipes') lists++;
+  });
+  await page.route('**/api/v1/recipes/categories', (route) => route.fulfill({ status: 503, json: {} }), {
+    times: 1,
+  });
+  const refused = page.waitForResponse(
+    (r) => new URL(r.url()).pathname === '/api/v1/recipes' && r.status() === 422,
+  );
+  await page.goto('/recipes?sort=deleted_at');
+  await refused;
+  const reset = page.getByRole('button', { name: 'Mostrar todas as receitas' });
+  await expect(reset).toBeVisible();
+  await reset.focus();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/recipes$/);
+  await expect(page.getByText('Preparando as receitas…')).toHaveCount(0);
+  const reload = page.getByRole('button', { name: 'Recarregar categorias' });
+  const recovered = page.waitForResponse(
+    (r) => new URL(r.url()).pathname === '/api/v1/recipes/categories' && r.ok(),
+  );
+  await reload.click();
+  await recovered;
+  await expect(page.locator('select[formControlName=category] option').nth(1)).toBeAttached();
+  await expect(reload).toHaveCount(0);
+  expect(lists).toBe(2);
+});
+
 test('publicação recupera falha parcial sem duplicar receita', async ({ page }) => {
   await register(page);
   await page.goto('/recipes/new');
@@ -45,7 +77,12 @@ test('publicação recupera falha parcial sem duplicar receita', async ({ page }
   await page.getByRole('button', { name: 'Voltar à edição' }).click();
   let failed = false;
   let creates = 0;
+  let metadataUpdates = 0;
+  let ingredientWrites = 0;
   page.on('request', (request) => {
+    const path = new URL(request.url()).pathname;
+    if (request.method() === 'PATCH' && /^\/api\/v1\/recipes\/\d+$/.test(path)) metadataUpdates++;
+    if (request.method() === 'PUT' && path.endsWith('/ingredients')) ingredientWrites++;
     if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/v1/recipes') creates++;
   });
   await page.route('**/api/v1/recipes/*/instructions', (route) => {
@@ -66,6 +103,8 @@ test('publicação recupera falha parcial sem duplicar receita', async ({ page }
   await page.getByRole('button', { name: 'Salvar alterações', exact: true }).click();
   await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
   expect(creates).toBe(1);
+  expect(metadataUpdates).toBe(0);
+  expect(ingredientWrites).toBe(1);
   await expect(page.getByText('Cozinhe o arroz.', { exact: true })).toBeVisible();
   const preparation = page.locator('nat-recipe-preparation');
   await preparation.getByRole('checkbox').first().check();
@@ -123,6 +162,25 @@ test('receita própria aceita imagem, comentários, favoritos e PDF', async ({ p
   await page.goto(recipeUrl);
   await page.getByRole('button', { name: 'Preparar PDF', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Baixar PDF', exact: true })).toBeVisible({ timeout: 20000 });
+  // The first tab must not offer a superseded export after a change in another tab.
+  const editor = await page.context().newPage();
+  try {
+    await editor.goto(recipeUrl + '/edit');
+    const field = editor.getByLabel('Título', { exact: true });
+    await expect(field).toHaveValue(title);
+    await field.fill(title + ' atualizada');
+    await editor.getByRole('button', { name: 'Salvar alterações', exact: true }).click();
+    await expect(editor.getByRole('heading', { name: title + ' atualizada', exact: true })).toBeVisible();
+  } finally {
+    await editor.close();
+  }
+  const superseded = page.waitForResponse((r) => new URL(r.url()).pathname.endsWith('/file'));
+  await page.getByRole('button', { name: 'Baixar PDF' }).click();
+  expect((await superseded).status()).toBe(404);
+  await expect(page.getByText('O arquivo não está mais disponível. Prepare um novo PDF.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Baixar PDF' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Preparar PDF' }).click();
+  await expect(page.getByRole('button', { name: 'Baixar PDF' })).toBeVisible({ timeout: 20000 });
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Baixar PDF', exact: true }).click();
   const file = await download;
