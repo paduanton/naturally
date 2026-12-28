@@ -52,7 +52,8 @@ test('acesso privado exige sessão e indisponibilidade não é apresentada como 
   );
   await page.reload();
   await expect(page.getByRole('alert')).toContainText('Não foi possível consultar sua sessão');
-  await expect(page.getByRole('button', { name: 'Entrar', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Consultar sessão' })).toBeEnabled();
+  await expect(page.locator('main form, nat-social-buttons')).toHaveCount(0);
 });
 
 test('419 renova CSRF sem reenviar o login', async ({ page }) => {

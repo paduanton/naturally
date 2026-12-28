@@ -22,3 +22,10 @@ const meta: Meta<RegisterPage> = {
 };
 export default meta;
 export const Default: StoryObj<RegisterPage> = {};
+export const Unavailable: StoryObj<RegisterPage> = {
+  decorators: [
+    applicationConfig({
+      providers: [{ provide: SessionStore, useFactory: () => sessionFixture({ status: 'unavailable' }) }],
+    }),
+  ],
+};

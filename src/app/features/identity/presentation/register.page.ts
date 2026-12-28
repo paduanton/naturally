@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { safeReturnUrl } from '../domain/account';
@@ -25,40 +25,55 @@ import { unicodeLength } from '../application/unicode-length';
     AuthLayoutComponent,
     SocialButtonsComponent,
   ],
-  template: `<nat-auth-layout heading="Sua mesa está pronta">
-    @if (problem(); as error) {
-      <nat-notice [message]="error.message" [reference]="error.correlationId" />
-    }
-    <form [formGroup]="form" (ngSubmit)="submit()" [attr.aria-busy]="busy()" novalidate>
-      @for (field of fields; track field.key) {
-        <nat-field
-          [forId]="field.key"
-          [label]="field.label"
-          [hint]="field.hint"
-          [error]="fieldError(field.key)"
-        >
-          <input
-            [id]="field.key"
-            [formControlName]="field.key"
-            [type]="field.type"
-            [autocomplete]="field.autocomplete"
-            required
-            [attr.aria-invalid]="fieldError(field.key) ? 'true' : null"
-            [attr.aria-describedby]="
-              field.key + '-hint' + (fieldError(field.key) ? ' ' + field.key + '-error' : '')
-            "
-          />
-        </nat-field>
+  template: `<nat-auth-layout [heading]="created() ? 'Conta criada' : 'Sua mesa está pronta'">
+    @if (unavailable()) {
+      <nat-notice
+        [message]="
+          created()
+            ? 'Seu cadastro foi salvo. Consulte a sessão para continuar.'
+            : 'Não foi possível consultar sua sessão. Verifique a conexão e tente novamente.'
+        "
+      >
+        <button natButton tone="secondary" (click)="retry()" [disabled]="busy()">Consultar sessão</button>
+      </nat-notice>
+    } @else if (created()) {
+      <p>Seu cadastro foi salvo. Entre para continuar.</p>
+      <a routerLink="/auth/login" [queryParams]="{ returnUrl }">Entrar</a>
+    } @else {
+      @if (problem(); as error) {
+        <nat-notice [message]="error.message" [reference]="error.correlationId" />
       }
-      <button natButton type="submit" [disabled]="busy() || retryGate.blocked()">
-        {{ busy() ? 'Criando conta…' : 'Criar conta' }}
-      </button>
-    </form>
-    <nat-social-buttons [returnUrl]="returnUrl" />
-    <p class="form-footer">
-      Já tem uma conta?
-      <a routerLink="/auth/login" [queryParams]="returnUrl === '/account' ? null : { returnUrl }">Entrar</a>
-    </p>
+      <form [formGroup]="form" (ngSubmit)="submit()" [attr.aria-busy]="busy()" novalidate>
+        @for (field of fields; track field.key) {
+          <nat-field
+            [forId]="field.key"
+            [label]="field.label"
+            [hint]="field.hint"
+            [error]="fieldError(field.key)"
+          >
+            <input
+              [id]="field.key"
+              [formControlName]="field.key"
+              [type]="field.type"
+              [autocomplete]="field.autocomplete"
+              required
+              [attr.aria-invalid]="fieldError(field.key) ? 'true' : null"
+              [attr.aria-describedby]="
+                field.key + '-hint' + (fieldError(field.key) ? ' ' + field.key + '-error' : '')
+              "
+            />
+          </nat-field>
+        }
+        <button natButton type="submit" [disabled]="busy() || retryGate.blocked()">
+          {{ busy() ? 'Criando conta…' : 'Criar conta' }}
+        </button>
+      </form>
+      <nat-social-buttons [returnUrl]="returnUrl" />
+      <p class="form-footer">
+        Já tem uma conta?
+        <a routerLink="/auth/login" [queryParams]="returnUrl === '/account' ? null : { returnUrl }">Entrar</a>
+      </p>
+    }
   </nat-auth-layout>`,
 })
 export class RegisterPage {
@@ -67,6 +82,8 @@ export class RegisterPage {
   private readonly router = inject(Router);
   readonly returnUrl = safeReturnUrl(inject(ActivatedRoute).snapshot.queryParamMap.get('returnUrl'));
   readonly busy = signal(false);
+  readonly created = signal(false);
+  readonly unavailable = computed(() => this.session.state().status === 'unavailable');
   readonly problem = signal<ApiProblem | null>(null);
   readonly form = inject(FormBuilder).nonNullable.group({
     name: ['', [Validators.required, unicodeLength(0, 255)]],
@@ -125,8 +142,15 @@ export class RegisterPage {
     const control = this.form.controls[field];
     return control.touched && control.invalid ? 'Confira as orientações deste campo.' : '';
   }
+  async retry(): Promise<void> {
+    if (this.busy()) return;
+    this.busy.set(true);
+    const state = await this.session.restore();
+    this.busy.set(false);
+    if (state.status === 'authenticated') await this.router.navigateByUrl(this.returnUrl);
+  }
   async submit(): Promise<void> {
-    if (this.busy() || this.retryGate.blocked()) return;
+    if (this.busy() || this.created() || this.unavailable() || this.retryGate.blocked()) return;
     this.form.markAllAsTouched();
     this.form.controls.password_confirmation.updateValueAndValidity();
     if (this.form.controls.password.value !== this.form.controls.password_confirmation.value)
@@ -139,7 +163,7 @@ export class RegisterPage {
       this.form.controls.password.reset();
       this.form.controls.password_confirmation.reset();
       if (state.status === 'authenticated') await this.router.navigateByUrl(this.returnUrl);
-      else this.problem.set(toApiProblem(new Error('Session unavailable')));
+      else this.created.set(true);
     } catch (error) {
       const problem = toApiProblem(error);
       this.problem.set(problem);
