@@ -9,6 +9,7 @@ import { AuthLayoutComponent } from '../../../shared/ui/templates/auth-layout.co
 import { IdentityAccountApi } from '../data-access/identity-account-api';
 import { consumeProofFragment, PendingRegistration } from '../domain/identity-contracts';
 import { safeReturnUrl } from '../domain/account';
+import { OAuthFailure } from '../domain/oauth-failure';
 import { notifyOpener, SOCIAL_WINDOW } from '../application/social-auth';
 import { SessionStore } from '../application/session-store';
 import { AccountFormComponent, IdentityField } from './account-form.component';
@@ -25,6 +26,9 @@ import { AccountFormComponent, IdentityField } from './account-form.component';
     AccountFormComponent,
   ],
   template: `<nat-auth-layout heading="Vamos concluir seu acesso">
+    @if (failure) {
+      <nat-notice [message]="failure.message" />
+    }
     @if (busy()) {
       <p role="status">Consultando sua conta…</p>
     }
@@ -81,20 +85,26 @@ import { AccountFormComponent, IdentityField } from './account-form.component';
         </button>
       </details>
       <button natButton tone="secondary" [disabled]="busy()" (click)="cancel()">Cancelar cadastro</button>
-    } @else if (!busy()) {
+    } @else if (!busy() && !failure) {
       <button natButton tone="secondary" (click)="load()">Consultar novamente</button>
     }
-    <p><a routerLink="/auth/login">Voltar para entrar</a></p>
+    @if (failure && account()) {
+      <p><a routerLink="/settings/security">Revisar métodos de acesso</a></p>
+    } @else {
+      <p><a routerLink="/auth/login">Voltar para entrar</a></p>
+    }
   </nat-auth-layout>`,
 })
 export class SocialCompletionPage {
   readonly gate = inject(RetryGate);
   private readonly api = inject(IdentityAccountApi);
   private readonly session = inject(SessionStore);
+  readonly account = this.session.account;
   private readonly browser = inject(SOCIAL_WINDOW);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly mode = this.route.snapshot.data['mode'];
+  readonly failure = this.mode === 'complete' ? OAuthFailure.fromSearch(this.browser.location.search) : null;
   private readonly destination = safeReturnUrl(this.route.snapshot.queryParamMap?.get('returnUrl') ?? null);
   readonly pending = signal<PendingRegistration | null>(null);
   readonly busy = signal(false);
@@ -114,9 +124,9 @@ export class SocialCompletionPage {
   ];
   readonly emailFields = [this.fields[2]];
   constructor() {
-    const cleanup = notifyOpener(this.browser);
+    const cleanup = notifyOpener(this.browser, this.failure);
     inject(DestroyRef).onDestroy(cleanup);
-    void this.load();
+    if (!this.failure) void this.load();
   }
   async load(): Promise<void> {
     if (this.busy()) return;

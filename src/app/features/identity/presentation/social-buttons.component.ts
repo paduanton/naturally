@@ -8,6 +8,7 @@ import { NoticeComponent } from '../../../shared/ui/molecules/notice.component';
 import { SocialAuthService } from '../application/social-auth';
 import { OAuthPurpose, Provider, PROVIDERS } from '../domain/identity-contracts';
 import { safeReturnUrl } from '../domain/account';
+import { OAuthFailure } from '../domain/oauth-failure';
 @Component({
   selector: 'nat-social-buttons',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -65,9 +66,11 @@ export class SocialButtonsComponent {
       else if (result.status === 'authenticated') await this.router.navigateByUrl(destination);
     } catch (error) {
       this.message.set(
-        error instanceof HttpErrorResponse
-          ? toApiProblem(error).message
-          : 'Não foi possível concluir na janela. Tente novamente ou continue nesta aba.',
+        error instanceof OAuthFailure
+          ? error.message
+          : error instanceof HttpErrorResponse
+            ? toApiProblem(error).message
+            : 'Não foi possível concluir na janela. Tente novamente ou continue nesta aba.',
       );
     }
   }

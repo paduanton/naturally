@@ -8,6 +8,32 @@ import {
 import { IdentityAccountApi } from '../app/features/identity/data-access/identity-account-api';
 import { SessionStore } from '../app/features/identity/application/session-store';
 import { SessionEvents } from '../app/features/identity/application/session-events';
+import { OAuthFailure } from '../app/features/identity/domain/oauth-failure';
+
+describe('browser OAuth outcomes', () => {
+  it('allows only fixed public error codes and never interprets a hint as success', () => {
+    expect(OAuthFailure.fromSearch('?returnUrl=/account')).toBeNull();
+    for (const code of [
+      'cancelled',
+      'invalid',
+      'conflict',
+      'reauthentication-required',
+      'rate-limited',
+      'unavailable',
+    ]) {
+      expect(OAuthFailure.fromSearch('?result=' + code)?.code).toBe(code);
+    }
+    for (const query of [
+      '?result=cancelled&result=conflict',
+      '?result=success',
+      '?result=constructor',
+      '?result=',
+    ]) {
+      expect(OAuthFailure.fromSearch(query)?.code).toBe('invalid');
+    }
+    expect(new OAuthFailure({}).code).toBe('invalid');
+  });
+});
 
 describe('OAuth destination validation', () => {
   it.each([
@@ -126,6 +152,25 @@ describe('social popup lifecycle', () => {
     complete();
     await result;
   });
+  it.each(['login', 'confirm', 'link'] as const)(
+    'does not report a cancelled %s as successful',
+    async (purpose) => {
+      const result = service.start('google', purpose);
+      const data = { type: 'naturally:oauth:complete', failure: 'cancelled' };
+      complete({ data, source: {} });
+      complete({ data, origin: 'https://other.example' });
+      expect(service.busy()).toBe(true);
+      complete({ data });
+      await expect(result).rejects.toThrow('Você cancelou');
+      expect(session.restore).not.toHaveBeenCalled();
+      expect(session.refresh).not.toHaveBeenCalled();
+      expect(api.pending).not.toHaveBeenCalled();
+      expect(service.fallbackAvailable(purpose)).toBe(false);
+      expect(publish).not.toHaveBeenCalled();
+      expect(popup.close).toHaveBeenCalledOnce();
+      expect(service.busy()).toBe(false);
+    },
+  );
   it('one active flow prevents duplicate starts', async () => {
     const first = service.start('google');
     await expect(service.start('google')).rejects.toThrow('andamento');
@@ -252,6 +297,16 @@ describe('social popup lifecycle', () => {
 });
 
 describe('completion bridge', () => {
+  it('sends only a normalized failure to the opener', () => {
+    const opener = { postMessage: vi.fn() };
+    const location = { origin: 'https://naturally.example' };
+    const browser = { opener, location, addEventListener: vi.fn(), removeEventListener: vi.fn() };
+    notifyOpener(browser as unknown as Window, new OAuthFailure('untrusted'))();
+    expect(opener.postMessage).toHaveBeenCalledWith(
+      { type: 'naturally:oauth:complete', failure: 'invalid' },
+      location.origin,
+    );
+  });
   it('has no effects without an opener', () =>
     expect(() => notifyOpener({ opener: null } as Window)()).not.toThrow());
   it('notifies only its origin and closes only for the expected acknowledgement', () => {

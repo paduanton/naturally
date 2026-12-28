@@ -8,6 +8,7 @@ import { IdentityAccountApi } from '../data-access/identity-account-api';
 import { SessionStore } from '../application/session-store';
 import { privateAccountScope } from '../application/private-account-scope';
 import { notifyOpener, SOCIAL_WINDOW } from '../application/social-auth';
+import { OAuthFailure } from '../domain/oauth-failure';
 import { PROVIDERS, SessionPage, SocialAccountPage } from '../domain/identity-contracts';
 import { AccountFormComponent } from './account-form.component';
 import { passwordFields } from './recovery.page';
@@ -28,6 +29,9 @@ import { SocialButtonsComponent } from './social-buttons.component';
   template: `<section class="settings">
     <a routerLink="/account">Minha conta</a>
     <h1>Segurança da conta</h1>
+    @if (failure) {
+      <nat-notice [message]="failure.message" />
+    }
     @for (account of [session.account()]; track account?.id) {
       @if (account) {
         @if (problem(); as error) {
@@ -208,6 +212,8 @@ import { SocialButtonsComponent } from './social-buttons.component';
   `,
 })
 export class SecurityPage {
+  private readonly browser = inject(SOCIAL_WINDOW);
+  readonly failure = OAuthFailure.fromSearch(this.browser.location.search);
   private readonly api = inject(IdentityAccountApi);
   readonly session = inject(SessionStore);
   private readonly router = inject(Router);
@@ -233,7 +239,7 @@ export class SecurityPage {
     () => this.load(),
   );
   constructor() {
-    inject(DestroyRef).onDestroy(notifyOpener(inject(SOCIAL_WINDOW)));
+    inject(DestroyRef).onDestroy(notifyOpener(this.browser, this.failure));
   }
   async load(page = 1): Promise<void> {
     const owner = this.scope();

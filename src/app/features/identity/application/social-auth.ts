@@ -3,6 +3,7 @@ import { IdentityAccountApi } from '../data-access/identity-account-api';
 import { OAuthPurpose, PendingRegistration, Provider } from '../domain/identity-contracts';
 import { SessionStore } from './session-store';
 import { SessionEvents } from './session-events';
+import { OAuthFailure } from '../domain/oauth-failure';
 
 export const SOCIAL_WINDOW = new InjectionToken<Window>('SocialWindow', {
   providedIn: 'root',
@@ -78,7 +79,7 @@ export class SocialAuthService {
         cleanup();
         this.busy.set(false);
         popup.close();
-        this.fallback.set(attempt);
+        if (!(error instanceof OAuthFailure)) this.fallback.set(attempt);
         reject(error);
       };
       const complete = async () => {
@@ -115,6 +116,10 @@ export class SocialAuthService {
           event.data.type !== 'naturally:oauth:complete'
         )
           return;
+        if ('failure' in event.data) {
+          fail(new OAuthFailure(event.data.failure));
+          return;
+        }
         void complete();
       };
       this.browser.addEventListener('message', onMessage);
@@ -151,7 +156,7 @@ export class SocialAuthService {
 }
 
 /** Completion is a notification only. The opener always queries the BFF again. */
-export function notifyOpener(browser: Window): () => void {
+export function notifyOpener(browser: Window, failure: OAuthFailure | null = null): () => void {
   if (!browser.opener) return () => undefined;
   const onAck = (event: MessageEvent<unknown>) => {
     if (
@@ -165,6 +170,9 @@ export function notifyOpener(browser: Window): () => void {
       browser.close();
   };
   browser.addEventListener('message', onAck);
-  browser.opener.postMessage({ type: 'naturally:oauth:complete' }, browser.location.origin);
+  browser.opener.postMessage(
+    { type: 'naturally:oauth:complete', ...(failure ? { failure: failure.code } : {}) },
+    browser.location.origin,
+  );
   return () => browser.removeEventListener('message', onAck);
 }

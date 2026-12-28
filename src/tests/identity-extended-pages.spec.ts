@@ -13,6 +13,7 @@ import { SocialCompletionPage } from '../app/features/identity/presentation/soci
 import { SocialButtonsComponent } from '../app/features/identity/presentation/social-buttons.component';
 import { ReauthenticationComponent } from '../app/features/identity/presentation/reauthentication.component';
 import { SecurityPage } from '../app/features/identity/presentation/security.page';
+import { OAuthFailure } from '../app/features/identity/domain/oauth-failure';
 import { ProfileSettingsPage } from '../app/features/identity/presentation/profile-settings.page';
 
 const account = {
@@ -214,6 +215,10 @@ describe('identity account journeys', () => {
     social.start.mockRejectedValueOnce(new HttpErrorResponse({ status: 429 }));
     await page.start('google');
     expect(page.message()).toContain('tentativas');
+    social.start.mockRejectedValueOnce(new OAuthFailure('conflict'));
+    await page.start('google');
+    expect(page.message()).toContain('vincular');
+    expect(completed).toHaveBeenCalledTimes(3);
     social.start.mockRejectedValueOnce(new Error('popup'));
     social.fallbackAvailable.set(true);
     await page.start('google');
@@ -347,6 +352,31 @@ describe('identity account journeys', () => {
       expect.objectContaining({ email: account.email }),
       true,
     );
+  });
+  it.each([
+    { signedIn: true, href: '/settings/security', label: 'Revisar métodos de acesso' },
+    { signedIn: false, href: '/auth/login', label: 'Voltar para entrar' },
+  ])('recovers from a same-tab callback failure via $href', async ({ signedIn, href, label }) => {
+    routeData.mode = 'complete';
+    browser.location.search = '?result=unavailable';
+    if (!signedIn) session.account.mockReturnValue(null);
+    const fixture = TestBed.createComponent(SocialCompletionPage);
+    await fixture.whenStable();
+    expect(fixture.nativeElement.textContent).toContain('indisponível');
+    expect(fixture.nativeElement.textContent).not.toContain('Consultar novamente');
+    const recovery = fixture.nativeElement.querySelector('a');
+    expect(recovery.getAttribute('href')).toBe(href);
+    expect(recovery.textContent).toContain(label);
+    expect(api['pending']).not.toHaveBeenCalled();
+    expect(session.refresh).not.toHaveBeenCalled();
+    expect(navigate).not.toHaveBeenCalled();
+  });
+  it('shows a cancelled link in account security while keeping the existing methods', async () => {
+    browser.location.search = '?result=cancelled';
+    const fixture = TestBed.createComponent(SecurityPage);
+    await fixture.whenStable();
+    expect(fixture.nativeElement.textContent).toContain('Você cancelou');
+    expect(fixture.componentInstance.socialAccounts()?.data[0]?.provider).toBe('google');
   });
   it('social completion renders pending data, requests proof, creates a passwordless account and cancels', async () => {
     session.refresh.mockResolvedValueOnce({ status: 'guest' });
