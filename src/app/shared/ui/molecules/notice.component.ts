@@ -11,6 +11,10 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
   </div>`,
   styles: `
     .notice {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      justify-items: start;
+      row-gap: 1rem;
       padding: 1rem;
       border: 1px solid var(--action);
       border-radius: var(--radius);
@@ -20,8 +24,6 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
       margin: 0;
     }
     small {
-      display: block;
-      margin-top: 0.5rem;
       overflow-wrap: anywhere;
     }
   `,

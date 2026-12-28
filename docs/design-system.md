@@ -32,6 +32,11 @@ ou de fixtures licenciadas, nunca de URLs aleatórias em produção.
 
 ### Recuperação de falhas
 
+O aviso usa uma coluna e reserva 1 rem entre texto, referência e ação para
+manter o contorno de foco visível. Em login e cadastro, a indisponibilidade
+da sessão substitui os formulários por uma consulta explícita. Após criação
+confirmada, comunique que o cadastro foi salvo e preserve o destino interno.
+
 As páginas usam o aviso compartilhado junto à ação que pode recuperar os
 dados. Preserve os cartões carregados quando falhar a próxima página e
 identifique o filtro a recarregar pelo nome. Os controles de relações
