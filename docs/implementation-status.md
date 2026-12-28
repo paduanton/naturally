@@ -1,5 +1,89 @@
 # Naturally — estado da modernização
 
+## Etapa 8 · retomada de 24/12/2026 (America/Sao_Paulo)
+
+Frontend `master` em `66b8d26`, igual ao remoto na conferência. Os lotes
+C75–C84 seguem locais, sem commit. O arquivo ignorado
+`.cache/revisao-commits/proposta-C75-C84.csv` relaciona arquivos e lotes,
+inclusive os dois arquivos com mudanças de sessão e e-mail em etapas distintas.
+O plano na raiz continua fora do Git. A aprovação de commit e push abrange até C74.
+
+O HEAD e o remoto de `naturally-server` avançaram para `4315d53` e depois
+`cf6d8ea`. Ambas as mudanças afetam somente o lockfile. A comparação
+de `head`, `worktree` e `candidate` continua com os resultados documentados
+em [lacunas](backend-gaps.md). O inventário principal possui 86 operações,
+incluindo 13 provisórias e 80 chamadas diretas. O POST de confirmação por
+e-mail pertence a [outro candidato](bff-validation.md) e vem desligado.
+
+| Verificação local com Node 26.15.0 | Resultado |
+|---|---|
+| `node tools/identity-local.mjs check` | 465 arquivos, PHP 8.5.13, 101 pacotes, 38 rotas. |
+| `ng test --watch=false --coverage` com `VITEST_MAX_WORKERS=1` e `node tools/coverage.mjs` | 384/384 em 23 arquivos. Linhas 99,46%, instruções 98,79%, funções 99,39%, ramificações 96,96%. Todos os 56 arquivos acima dos quatro limites. Uma execução anterior perdeu dois processos por timeout e foi descartada. |
+| `node tools/operations.mjs`, TypeScript, ESLint, Prettier, `ng build` e Nginx `--local-bundle` | Aprovados. O teste de Nginx usou o build montado em leitura. |
+| `node tools/test-bff-social.mjs --identity --timeout 240000` | 3/3 com Socialite e transporte simulado. Sem credenciais reais de provedor. |
+| Identity `4315d53` com OPcache e Playwright | 10/10. Somadas às três jornadas sociais da mesma revisão, 36/36 chamadas diretas com resposta 2xx e 37/38 operações com 2xx, contando navegações. O callback social pode redirecionar com 303. |
+| Identity `cf6d8ea` | Contrato, 465 arquivos, PHP 8.5.13, 101 pacotes e 38 rotas reconferidos. No recorte de quatro jornadas passaram as duas de e-mail e a retomada de sessão. A de logout e novo login excedeu 25 s durante o login e passou isoladamente com o mesmo limite. O recorte não repete as demais jornadas de `4315d53`. |
+| Prévia `sec24-email-7903f6c6`, `playwright.email.config.ts` | 3/3 em Chromium e Mailpit, com sessão ativa, após login e recusas de conta divergente ou intenção ausente. A opção foi habilitada apenas no navegador do teste. |
+| Playwright com mock na revisão local | 6/6 em Chromium, 3/3 em Firefox e 3/3 em WebKit nos recortes alterados. O primeiro ensaio completo de Chromium passou em 24/25 e revelou a expectativa antiga de botão desabilitado. A regressão corrigida exige formulário ausente e consulta disponível. |
+| `test:visual` e Storybook | 2/2 em Chromium, 390 e 1440 px, sem alterar referências. 30/30 componentes e diretivas e 64/64 stories. Cinco estados de sessão e e-mail em 390 e 1280 px sem rolagem horizontal, incluindo foco e confirmação por teclado na story sintética. |
+
+O primeiro teste de retomada em `10055ab` encontrou sessão não confirmada
+depois do login. A mesma jornada passou isoladamente e na primeira execução
+conjunta em `4315d53`. A causa da falha antiga não foi demonstrada. Quatro
+jornadas de conta nessa execução conjunta excederam o tempo no cadastro.
+Uma segunda tentativa em série também teve timeouts. A execução com
+OPcache passou com o mesmo limite de 25 s por ação. Logs em
+`.cache/c81-identity-opcache.log` e `.cache/c81-observed-opcache.log`.
+Na primeira prévia de e-mail (`sec22-email-c92f1c9e`), 2/3 jornadas passaram.
+O caso com sessão ativa excedeu os 25 s ainda no cadastro da conta de teste.
+Os casos de login após abrir o link e de conta divergente passaram com Mailpit.
+A configuração específica dessa suíte agora admite 90 s de espera para a
+pilha local. O limite do produto e os códigos HTTP esperados não mudaram.
+A revisão `sec24-email-7903f6c6` preserva o contrato e o código da anterior.
+Os serviços Docker iniciados para estas validações foram encerrados. Os
+volumes de teste foram preservados. O próximo passo é revisar os lotes C75–C84
+para aprovação de commit e push. Na próxima revisão integrada do servidor,
+comparar os contratos e as rotas, repetir as jornadas de e-mail e só ativar a
+opção se o destino suportar o POST e os redirecionamentos.
+Ver `.cache/c84-identity-test.log`, `c84-login.log`, `c84-email-e2e.log`,
+`c84-chromium.log`, `c84-browsers.log`, `c84-visual.log` e `c84-stories.log`.
+Permanecem externos a
+integração no servidor, OAuth real e as verificações de produção descritas abaixo.
+
+## Etapa 8 · após C74 em 22/12/2026 (America/Sao_Paulo)
+
+Base do frontend `66b8d26`, igual a `origin/master`, com
+[CI de C74 aprovado](https://github.com/paduanton/naturally/actions/runs/51122263649).
+Revisão local sem commit. O [servidor](backend-gaps.md) permanece em
+`c314a6d`. As comparações de `head` e `worktree` continuam divergentes.
+Os quatro hashes de `candidate` conferem. O backend foi consultado em leitura.
+
+- A inicialização de uma rota privada aproveita a consulta de sessão inicial.
+  Login e cadastro suspendem a entrada de dados em indisponibilidade. Um
+  cadastro aceito seguido de erro em `/auth/me` oferece a consulta da sessão
+  sem reenviar o cadastro. O retorno respeita o destino interno validado.
+- Links de receita inválidos seguem para a tela 404. O cliente rejeita
+  respostas de detalhe e atualização com outro ID. A edição não avança
+  para o salvamento das coleções se a identidade da receita divergir.
+- O teste de Nginx agora cobre também os destinos de conta, recuperação,
+  detalhe e edição e a separação das rotas dos três provedores.
+
+| Verificação com Node 26.15.0 | Resultado local |
+|---|---|
+| `VITEST_MAX_WORKERS=2` e `NG_BUILD_MAX_WORKERS=2`, Angular CLI `test --watch=false --coverage` e `node tools/coverage.mjs` | 370/370 em 23 arquivos. Linhas 99,42%, instruções 98,78%, funções 99,54%, ramificações 96,84%. Todos os 56 arquivos elegíveis passaram nos quatro limites. Dois recortes iniciais tiveram timeout ao iniciar os processos do Vitest. |
+| `test:mock`, `contracts:check` e `node tools/contracts/compare.mjs` para cada origem | 20/20 no mock e 5/5 nas ferramentas. 86 operações, 73 documentadas, 13 provisórias. 80 chamadas diretas conferidas no inventário estático. |
+| `catalog:check`, `build-storybook`, `test:stories` | 30/30 componentes e diretivas, 61/61 stories renderizadas em Chromium. |
+| TypeScript, ESLint, Prettier e Angular CLI `build` | Aplicação e tipagem das duas jornadas alteradas aprovadas. |
+| `docker compose config --quiet` e `node infra/tests/container-smoke.mjs naturally:test --local-bundle` | Compose válido. Nginx com o build montado em leitura, 17 links de interface, oito rotas de API, cache, cabeçalhos, saúde e usuário 101. Sem publicar imagem. |
+
+Próximo passo de integração. Confrontar a próxima revisão integrada com o
+manifesto, as 86 rotas e os testes de navegação. Repetir as jornadas no
+ambiente isolado com fila. Aguardam o servidor os 13 contratos provisórios,
+os retornos visuais de e-mail e OAuth e a projeção de métodos de acesso.
+Continuam externos a homologação com provedores registrados, confirmação
+do JWT histórico, OIDC, DNS, TLS, AKS, promoção e rollback.
+O plano permanece ignorado. A aprovação anterior abrange até C74.
+
 ## Etapa 8 · após C68 em 18/12/2026 (America/Sao_Paulo)
 
 Base do frontend em `ee54d36`, igual a `origin/master`, com

@@ -1,5 +1,68 @@
 # Validação local do BFF
 
+## Revisão de 24/12/2026 · Identity e confirmação por e-mail
+
+O comando `node tools/identity-local.mjs prepare` agora extrai o Git
+`cf6d8ea`. Para reproduzir a preparação inicial abaixo, substitua o sufixo
+`10055ab` por `cf6d8ea` nos caminhos e no nome do Compose. Em uma cópia
+existente, use `check` com os serviços em execução. A conferência exige
+465 arquivos do Git, 101 pacotes do lockfile, PHP 8.5.13 e 38 rotas da API.
+O resumo da execução está em [estado da implementação](implementation-status.md).
+
+O PHP da API isolada usa OPcache no processo de desenvolvimento para evitar
+reler os arquivos do volume montado a cada chamada. A verificação automática
+de alteração dos arquivos está desligada apenas no snapshot imutável de
+teste. Prepare outra cópia e recrie o contêiner quando mudar de revisão.
+Não reutilize o arquivo de sobreposição em um checkout editável.
+
+### Candidato separado para confirmação por e-mail
+
+Requer a preparação do Identity acima. Encerre o Identity antes de reutilizar
+as portas 8080 e 8025. Mantenha os volumes. O script confere o SHA-256 dos
+458 arquivos fora de `vendor`, o contrato do candidato e a igualdade do
+lockfile. Copia o runtime para o frontend, usa configuração local na origem
+4200 e monta a dependência Composer verificada em leitura. O projeto abaixo
+tem banco, segredos de teste, sessões, cache e caixa postal próprios.
+
+```powershell
+$env:COMPOSE_DISABLE_ENV_FILE = 'true'
+$review = '.cache/email-preview-d3c4a990'
+$preview = @('-p','naturally-frontend-email-d3c4a990','-f',"$review/compose.modern.yml",'-f',"$review/local-runtime.yml",'-f',"$review/preview.json")
+# Somente na primeira preparação
+node tools/email-preview.mjs prepare
+docker compose @preview run --rm --no-deps --pull never init
+# Em cada execução
+docker compose @preview up --wait --wait-timeout 220 --no-build --pull never db redis mailpit
+docker compose @preview run --rm --no-deps --pull never tools php artisan migrate --no-interaction --no-ansi
+docker compose @preview up --no-deps --wait --wait-timeout 120 --no-build --pull never api
+node node_modules/@playwright/test/cli.js test -c playwright.email.config.ts
+docker compose @preview stop api mailpit redis db
+```
+
+O teste usa contas sintéticas e Mailpit. A única interceptação é do JSON
+público para ativar a opção da SPA. Os testes do Identity versionado continuam
+exigindo o comportamento anterior do link assinado. Mantenha separados os
+resultados e inventários até que o destino tenha uma revisão integrada.
+
+Em 24/12, a prévia `d3c4a990` passou nas três jornadas. Nas duas positivas,
+o navegador recebeu 303 com destino fixo, `no-store` e `no-referrer`. Nenhuma
+escrita de confirmação ocorreu antes do clique. A confirmação enviou um único
+POST com `{}` e XSRF, recebeu 204 e permaneceu confirmada após recarga. Com
+outra conta o retorno exibiu a orientação de divergência. Ao abrir a rota de
+interface sem intenção válida o servidor rejeitou o POST com 403. As provas do
+link ficaram restritas à navegação entre o Mailpit e o BFF.
+
+Recortes usados com a revisão de Git `cf6d8ea` antes de iniciar a prévia:
+
+```powershell
+node node_modules/@playwright/test/cli.js test -c playwright.identity.config.ts --timeout 240000 --grep 'cadastro, recarga|sessão interrompida|link de e-mail exige|link assinado' --output test-results/c84-identity
+node node_modules/@playwright/test/cli.js test -c playwright.identity.config.ts --timeout 240000 --grep 'cadastro, recarga' --output test-results/c84-login
+```
+
+O primeiro recorte passou em 3/4 e o segundo em 1/1. A segunda execução
+repete o caso que excedeu 25 segundos no login. O limite de 240 segundos é
+por jornada. O tempo por ação continuou em 25 segundos.
+
 ## Recuperação de falhas após o C68 · 18/12/2026
 
 Base `ee54d36` com alterações locais. O alvo foi o candidato do manifesto,

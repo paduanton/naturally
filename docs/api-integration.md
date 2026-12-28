@@ -2,6 +2,53 @@
 
 ## Verificação de e-mail e recuperação
 
+### Candidato de e-mail isolado
+
+A configuração pública opcional `emailVerificationIntent` aceita apenas um
+booleano e vem desligada por omissão. O JSON distribuído permanece sem essa
+opção. O teste em `tests/bff-email` habilita a opção somente para aquele
+contexto de navegador. A origem e as respostas HTTP da API são preservadas.
+
+| Retorno da navegação do servidor | Comportamento |
+|---|---|
+| `/auth/email-verification?result=ready` | Com opção ativa e conta ainda pendente, exibir o endereço da sessão e pedir clique em **Confirmar este e-mail**. |
+| `/auth/login?intent=email-verification` | O login local leva à confirmação explícita quando a opção está ativa. A intenção sobrevive no servidor. |
+| `result=account-mismatch` ou `result=invalid` | Orientar a conferir a conta ou solicitar outro link. |
+| `result=rate-limited` ou `result=unavailable` | Informar que a pessoa deve aguardar e abrir o link novamente. Permitir consultar o estado. Não inventar um intervalo a partir da URL. |
+
+A nova operação é `POST /api/v1/auth/email/verify`, corpo `{}`, sessão
+e XSRF. Ela está fora das 86 operações do candidato integrado. Nenhum
+parâmetro da URL comprova a identidade ou autoriza uma escrita automática.
+O clique é bloqueado durante o pedido. Em 403 o link pode ter expirado ou
+sido substituído. Em 419 renovar CSRF sem repetir. O 429 da API respeita
+`Retry-After`. Depois de um 204, consultar `/auth/me` e notificar as outras
+abas sem repassar dados de conta. Exibir sucesso apenas com `email_verified`.
+
+### Sessão e retomada
+
+A primeira rota privada usa o resultado de `GET /api/v1/auth/me` concluído
+durante a inicialização. As navegações privadas posteriores revalidam a sessão.
+Se a primeira leitura falhar, a rota de entrada conserva o destino e oferece
+**Consultar sessão**. O formulário e os provedores ficam ocultos até que a
+consulta saia de indisponibilidade. A tela privada só abre após autenticação.
+
+Um 201 de cadastro confirma a criação mesmo que a leitura seguinte falhe.
+A página limpa os campos de senha e remove o formulário. Uma nova consulta
+usa apenas GET. Se a resposta for 401, a pessoa pode entrar na conta que
+acabou de criar. O login também distingue um 204 seguido de 401 de uma
+falha de validação no POST. Ver `tests/e2e/session-recovery.spec.ts`.
+
+## Identificação de receitas
+
+O detalhe e a edição aceitam o formato `[1-9][0-9]*` de
+`Modules/Recipes/Http/routes.php`, dentro dos inteiros seguros do JavaScript.
+Links inválidos seguem para a página 404 antes de abrir o editor ou consultar
+uma receita. A criação continua em `/recipes/new`. Se o GET de detalhe ou
+o PATCH devolver outra identidade, a camada HTTP rejeita a resposta. Assim,
+o editor interrompe o salvamento antes de direcionar coleções à receita errada.
+
+## Destino após autenticação e mudança de sessão
+
 Ao navegar entre login e cadastro, o cliente mantém o destino validado por
 `safeReturnUrl`. O cadastro local e o cadastro concluído pela janela principal
 após o popup passam pelo mesmo filtro de destinos internos. A navegação completa
@@ -28,8 +75,9 @@ para a conta da sessão. O reenvio usa `POST /api/v1/auth/email/verification-not
 com sessão, CSRF e corpo `{}`. O retorno 202 aceita a solicitação. A entrega é assíncrona.
 O usuário precisa reenviar explicitamente depois de uma falha ou de um limite 429.
 
-O link assinado continua indo para o BFF. Tanto o candidato quanto a revisão
-`10055ab` devolvem 204 sem tela para a sessão correta. Na revisão, abrir o link
+O link assinado continua indo para o BFF. O candidato integrado dos quatro
+contratos e as revisões de Git testadas até `4315d53` devolvem 204 sem tela para
+a sessão correta. A prévia de e-mail descrita acima é separada. Abrir o link
 como visitante devolveu 401 em JSON. Com outra conta conectada, devolveu 403
 em JSON e ambas permaneceram pendentes. A SPA não recebe essa navegação e
 não deve interceptar nem armazenar a URL assinada. Os

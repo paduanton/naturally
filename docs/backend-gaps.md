@@ -1,5 +1,52 @@
 # Lacunas e propostas para o BFF
 
+## Conferência de 24/12/2026 · após C74
+
+O remoto `feature/modernize-naturally` e o HEAD local passaram de
+`4315d53` para `cf6d8ea9d6d86b0d0f39d29315b4fd6c773bc42b`, com atualização
+de `spomky-labs/pki-framework` de 1.6.4 para 1.6.5. O único arquivo alterado desde
+`c314a6d` foi `runtime/composer.lock`. O ramo segue com 38 operações de
+Identity e sem os outros três contratos. A árvore de trabalho continua
+divergente. O candidato integrado em `contracts/provenance.json` permanece
+com os quatro hashes anteriores. As propostas de integração, OAuth e
+capacidades da conta continuam abertas. A versão implantada é desconhecida.
+
+**Verificação de e-mail parcialmente resolvida em um candidato distinto.**
+Em `.cache/sec24-email-7903f6c6/source`, `Identity/Http/BrowserJourney.php`,
+`VerifyEmail.php`, `routes.php` e `BrowserEmailVerificationTest.php` diferenciam
+navegação e chamada programática. A navegação válida prepara uma intenção
+na sessão e retorna 303. O usuário ainda precisa confirmar com um POST.
+O teste `testEmailIntentSurvivesActualLoginSessionRotation` cobre a troca de
+sessão no login. `testExpiredIntentAndReplacedDeliveryAreRejected` cobre
+expiração e substituição. A verificação programática preserva o 204.
+Na comparação dos 458 arquivos do runtime fora de `vendor` com o candidato
+`sec22-email-c92f1c9e`, apenas `composer.lock` mudou. A referência revista
+é específica para a prévia e não substitui os quatro contratos principais.
+
+Para fechar a pendência, incorporar o fluxo ao Git do servidor e à revisão
+integrada, incluindo migração, contrato e testes. Só então promover a operação
+de `contracts/email-preview.json` ao inventário principal, atualizar os mocks
+e a procedência e revalidar a navegação em uma implantação identificável.
+Não alterar o GET de verificação na SPA nem transportar provas pelo cliente.
+
+## Conferência após C74 · 22/12/2026
+
+O HEAD local e a consulta remota com `git ls-remote --heads origin` mantêm
+`feature/modernize-naturally` em `c314a6d`. A base e a release continuam em
+`4e96fcf`. As três comparações com `node tools/contracts/compare.mjs` mantêm
+os resultados anteriores.
+
+- `head` contém somente Identity entre os quatro contratos.
+- `worktree` difere em Identity e Media, sem as três operações de PDF em
+  fila e sem Community Reads. Recipes confere.
+- `candidate` corresponde aos quatro snapshots. No código desse candidato,
+  `VerifyEmail.php` segue retornando 204 vazio, `OAuthController.php` mantém
+  o 303 de sucesso e `CurrentAccount.php` não informa métodos de acesso.
+
+As propostas da tabela abaixo continuam abertas. O novo teste de recuperação
+injeta indisponibilidade na leitura da sessão e não depende de mudança no
+contrato. Nenhuma dessas verificações identifica a versão em produção.
+
 ## Nova conferência após o C68 · 18/12/2026
 
 O HEAD local e `origin/feature/modernize-naturally` chegaram a
