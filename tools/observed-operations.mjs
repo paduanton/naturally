@@ -8,9 +8,15 @@ const identity = process.argv[2] === '--identity';
 const targets = new Map([
   ['test-results/identity', 'chromium-identity-local'],
   ['test-results/identity-social', 'chromium-identity-social-simulated'],
+  ['test-results/identity-email', 'chromium-identity-email'],
 ]);
-if (identity) assert.equal(process.argv.length, 3, 'Identity uses only the two isolated Identity suites');
+if (identity) assert.equal(process.argv.length, 3, 'Identity uses only the isolated Identity suites');
 const scope = identity ? openApiOperations('identity.openapi.json') : new Set(Object.keys(inventory));
+if (identity) {
+  const { operation, binding } = JSON.parse(readFileSync('contracts/identity-versioned.json', 'utf8'));
+  scope.add(operation);
+  inventory[operation] = binding;
+}
 const roots = identity ? [...targets.keys()] : process.argv.slice(2);
 if (!roots.length) roots.push('test-results/mock');
 const observed = new Map();

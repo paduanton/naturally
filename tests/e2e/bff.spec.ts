@@ -4,9 +4,15 @@ import { expectNotice, mailLink } from './mailpit';
 import { randomUUID, randomInt } from 'node:crypto';
 
 const origin = 'http://localhost:4200';
-test.beforeEach(({ baseURL }, info) => {
+test.beforeEach(async ({ baseURL, context }, info) => {
   if (!['chromium-bff-local', 'chromium-identity-local'].includes(info.project.name) || baseURL !== origin) {
     throw new Error('Esta suíte exige o BFF isolado com o proxy local.');
+  }
+  if (info.project.name === 'chromium-identity-local') {
+    await context.route('**/runtime-config.json', async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ response, json: { ...(await response.json()), emailVerificationIntent: true } });
+    });
   }
 });
 
@@ -143,8 +149,22 @@ async function openVerification(page: Page, verification: string, status: number
     await mailTab.evaluate((link) => location.assign(link), verification);
     const response = await signed;
     expect(response.request().isNavigationRequest()).toBe(true);
-    expect(response.status()).toBe(status);
     expect(response.headers()['cache-control']).toContain('no-store');
+    if (test.info().project.name === 'chromium-identity-local') {
+      const destination =
+        status === 401
+          ? '/auth/login?intent=email-verification'
+          : '/auth/email-verification?result=' + (status === 403 ? 'account-mismatch' : 'ready');
+      expect(response.status()).toBe(303);
+      expect(response.headers()['location'] === destination).toBe(true);
+      await expect.poll(() => mailTab.url() === origin + destination).toBe(true);
+      if (status === 204) {
+        await mailTab.getByRole('button', { name: 'Confirmar este e-mail' }).click();
+        await expect(mailTab.getByText('E-mail confirmado', { exact: true })).toBeVisible();
+      }
+      return;
+    }
+    expect(response.status()).toBe(status);
     if (status !== 204) expect(response.headers()['content-type']).toContain('json');
   } finally {
     await mailTab.close();
@@ -183,7 +203,11 @@ test('BFF isolado · Identity · link assinado, consulta de e-mail e recuperaç�
   await write(page, 'Reenviar confirmação', 'POST', /\/auth\/email\/verification-notification$/);
   await page.getByRole('link', { name: 'acompanhe a confirmação' }).click();
   await expect(page.getByText('Confira seu e-mail')).toBeVisible();
-  await openVerification(page, verification, 204);
+  const currentLink =
+    test.info().project.name === 'chromium-identity-local'
+      ? await mailLink(email, '/api/v1/auth/email/verify/', verification)
+      : verification;
+  await openVerification(page, currentLink, 204);
   // Chromium headless keeps both pages focused, even after bringToFront().
   // Simulate only the window event. The navigation and both HTTP reads use the BFF.
   const refreshed = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/auth/me');

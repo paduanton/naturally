@@ -1,7 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 import isolated from './playwright.bff.config';
 
-// The opt-in email candidate has its own contract and database.
+// Opt in only on the isolated versioned Identity runtime.
 export default defineConfig({
   ...isolated,
   // The disposable PHP stack can take more than 25 s on the first registration.
@@ -11,7 +11,7 @@ export default defineConfig({
   testDir: './tests/bff-email',
   testMatch: '**/verification.spec.ts',
   grep: /confirmação explícita/,
-  outputDir: 'test-results/email-preview',
+  outputDir: 'test-results/identity-email',
   reporter: 'list',
-  projects: [{ name: 'chromium-email-preview', use: { ...devices['Desktop Chrome'] } }],
+  projects: [{ name: 'chromium-identity-email', use: { ...devices['Desktop Chrome'] } }],
 });

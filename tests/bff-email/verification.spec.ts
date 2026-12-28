@@ -1,13 +1,13 @@
 import { randomUUID } from 'node:crypto';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from '../e2e/operations';
 import { mailLink } from '../e2e/mailpit';
 
 const origin = 'http://localhost:4200';
 const verification = '/api/v1/auth/email/verify';
 test.beforeEach(async ({ baseURL, context }, info) => {
-  if (baseURL !== origin || info.project.name !== 'chromium-email-preview')
+  if (baseURL !== origin || info.project.name !== 'chromium-identity-email')
     throw new Error('Use o ambiente isolado de confirmação de e-mail.');
-  // Enable only the SPA option. All API responses come from the candidate.
+  // Enable only the SPA option. All API responses come from versioned Identity.
   await context.route('**/runtime-config.json', async (route) => {
     const response = await route.fetch();
     await route.fulfill({ response, json: { ...(await response.json()), emailVerificationIntent: true } });
@@ -26,7 +26,7 @@ async function register(page: Page) {
   await page.getByLabel('Confirme sua senha').fill(password);
   await page.getByRole('button', { name: 'Criar conta', exact: true }).click();
   await expect(page).toHaveURL(/\/account$/);
-  return { username, password, link: await mailLink(email, verification + '/') };
+  return { username, password, email, link: await mailLink(email, verification + '/') };
 }
 
 async function openLink(page: Page, link: string, destination: string) {
@@ -73,6 +73,27 @@ for (const guest of [false, true]) {
     expect(writes).toBe(1);
   });
 }
+
+test('confirmação explícita rejeita a intenção anterior após reenvio', async ({ page }) => {
+  const { email, link } = await register(page);
+  await openLink(page, link, '/auth/email-verification?result=ready');
+  await page.goto('/settings/profile');
+  const resend = page.waitForResponse(
+    (r) => new URL(r.url()).pathname === '/api/v1/auth/email/verification-notification',
+  );
+  await page.getByRole('button', { name: 'Reenviar confirmação' }).click();
+  expect((await resend).ok()).toBe(true);
+  const latest = await mailLink(email, verification + '/', link);
+  await page.goto('/auth/email-verification?result=ready');
+  const confirm = page.getByRole('button', { name: 'Confirmar este e-mail' });
+  const rejected = page.waitForResponse((r) => new URL(r.url()).pathname === verification);
+  await confirm.click();
+  expect((await rejected).status()).toBe(403);
+  await expect(page.getByText('Link inválido ou expirado')).toBeVisible();
+  await openLink(page, latest, '/auth/email-verification?result=ready');
+  await confirm.click();
+  await expect(page.getByText('E-mail confirmado', { exact: true })).toBeVisible();
+});
 
 test('confirmação explícita não aceita a conta errada nem uma intenção ausente', async ({ page }) => {
   const { link } = await register(page);

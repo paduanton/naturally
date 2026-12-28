@@ -15,7 +15,7 @@ export default defineConfig({
   outputDir: 'test-results/bff',
   projects: [{ name: 'chromium-bff-local', use: { ...devices['Desktop Chrome'] } }],
   webServer: {
-    command: 'npm start',
+    command: 'npm start -- --no-hmr --no-live-reload',
     url: 'http://localhost:4200',
     reuseExistingServer: false,
     timeout: 120000,

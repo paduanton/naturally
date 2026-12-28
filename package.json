@@ -23,7 +23,7 @@
     "test:e2e:bff": "playwright test -c playwright.bff.config.ts",
     "test:e2e:bff:social": "node tools/test-bff-social.mjs",
     "identity:local": "node tools/identity-local.mjs",
-    "test:e2e:identity": "node tools/identity-local.mjs check && playwright test -c playwright.identity.config.ts && node tools/test-bff-social.mjs --identity && node tools/observed-operations.mjs --identity",
+    "test:e2e:identity": "node tools/identity-local.mjs check && playwright test -c playwright.identity.config.ts && node tools/test-bff-social.mjs --identity && playwright test -c playwright.email.config.ts && node tools/observed-operations.mjs --identity",
     "typecheck": "tsc --noEmit -p tsconfig.app.json",
     "lint": "eslint src tools",
     "format:check": "prettier --check src tools .storybook",

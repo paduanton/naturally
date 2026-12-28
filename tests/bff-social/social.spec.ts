@@ -1,7 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { test, expect } from '../e2e/operations';
 import { expectNotice, mailLink } from '../e2e/mailpit';
-import { completePopup, manageMethods, restoreSocial, socialAccount } from '../e2e/social-journeys';
+import {
+  completePopup,
+  confirmSocial,
+  manageMethods,
+  restoreSocial,
+  socialAccount,
+} from '../e2e/social-journeys';
 
 const origin = 'http://localhost:4200';
 const hosts = new Map([
@@ -22,6 +28,8 @@ test.beforeEach(async ({ context, baseURL }, info) => {
   );
   // Never send a request to a real provider. Only translate the simulated HTTPS
   // callback to the loopback origin of this isolated HTTP test.
+  let denyFirstLink =
+    info.project.name === 'chromium-identity-social-simulated' && info.tags.includes('@link');
   await context.route(/^https:\/\//, async (route) => {
     const url = new URL(route.request().url());
     const provider = hosts.get(url.hostname);
@@ -39,8 +47,10 @@ test.beforeEach(async ({ context, baseURL }, info) => {
     expect(url.searchParams.has('code_challenge')).toBe(provider !== 'facebook');
     const callback = new URL(path, origin);
     callback.searchParams.set('state', state);
-    if (info.tags.includes('@denied')) callback.searchParams.set('error', 'access_denied');
-    else callback.searchParams.set('code', randomUUID());
+    if (info.tags.includes('@denied') || (denyFirstLink && provider === 'facebook')) {
+      callback.searchParams.set('error', 'access_denied');
+      denyFirstLink = false;
+    } else callback.searchParams.set('code', randomUUID());
     await route.fulfill({ status: 302, headers: { location: callback.href }, body: '' });
   });
 });
@@ -62,10 +72,20 @@ test(
     await page.getByRole('button', { name: 'Continuar com Facebook' }).click();
     const popup = await opened;
     const denied = await response;
-    expect(denied.status()).toBe(401);
-    expect(denied.headers()['content-type']).toContain('json');
-    await popup.close();
-    await expect(page.getByRole('alert')).toContainText('Não foi possível concluir');
+    if (test.info().project.name === 'chromium-identity-social-simulated') {
+      expect(denied.status()).toBe(303);
+      expect(denied.headers()['location'] === '/auth/complete?result=cancelled').toBe(true);
+      expect(denied.headers()['referrer-policy']).toBe('no-referrer');
+      expect(denied.headers()['cache-control']).toContain('no-store');
+      await expect(page.getByRole('alert')).toContainText('Você cancelou');
+      await expect.poll(() => popup.isClosed()).toBe(true);
+      await expect(page.getByRole('button', { name: 'Continuar nesta aba' })).toHaveCount(0);
+    } else {
+      expect(denied.status()).toBe(401);
+      expect(denied.headers()['content-type']).toContain('json');
+      await popup.close();
+      await expect(page.getByRole('alert')).toContainText('Não foi possível concluir');
+    }
     const me = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/auth/me');
     await page.reload();
     expect((await me).status()).toBe(401);
@@ -73,34 +93,53 @@ test(
   },
 );
 
-test('BFF com Socialite · Google, restauração, confirmação, vínculo Facebook e primeira senha', async ({
-  page,
-  context,
-}) => {
-  test.setTimeout(180000);
-  const name = username();
-  const callback = context.waitForEvent(
-    'response',
-    (r) => new URL(r.url()).pathname === '/api/v1/auth/social/google/callback',
-  );
-  await socialAccount(page, name);
-  const redirect = await callback;
-  expect(redirect.status()).toBe(303);
-  expect(redirect.headers()['location']).toBe('/auth/social/complete');
-  await page.reload();
-  await expect(page.getByText(name, { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Sair da conta' }).click();
-  await expect(page).toHaveURL(/\/auth\/login$/);
-  await completePopup(page, 'Continuar com Google');
-  await expect(page.getByText(name, { exact: true })).toBeVisible();
-  const mailbox = await page.getByText(/^[a-f0-9]{32}@example\.test$/).innerText();
-  await restoreSocial(page);
-  await expectNotice(mailbox, 'restored');
-  await expect(page.getByText(name, { exact: true })).toBeVisible();
-  await manageMethods(page, name);
-  await expectNotice(mailbox, 'password');
-  await expect(page.getByText(name, { exact: true })).toBeVisible();
-});
+test(
+  'BFF com Socialite · Google, restauração, confirmação, vínculo Facebook e primeira senha',
+  { tag: '@link' },
+  async ({ page, context }) => {
+    test.setTimeout(180000);
+    const name = username();
+    const callback = context.waitForEvent(
+      'response',
+      (r) => new URL(r.url()).pathname === '/api/v1/auth/social/google/callback',
+    );
+    await socialAccount(page, name);
+    const redirect = await callback;
+    expect(redirect.status()).toBe(303);
+    expect(redirect.headers()['location']).toBe('/auth/social/complete');
+    await page.reload();
+    await expect(page.getByText(name, { exact: true })).toBeVisible();
+    if (test.info().project.name === 'chromium-identity-social-simulated') {
+      await page.goto('/settings/security');
+      await confirmSocial(page);
+      const cancelled = context.waitForEvent(
+        'response',
+        (r) => new URL(r.url()).pathname === '/api/v1/auth/social/facebook/callback',
+      );
+      await completePopup(page, 'Vincular Facebook');
+      const denied = await cancelled;
+      expect(denied.status()).toBe(303);
+      expect(denied.headers()['location'] === '/settings/security?result=cancelled').toBe(true);
+      await expect(page.getByRole('alert')).toContainText('Você cancelou');
+      await page.reload();
+      await expect(page.getByRole('button', { name: 'Desvincular Google' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Desvincular Facebook' })).toHaveCount(0);
+      await page.goto('/account');
+      await expect(page.getByText(name, { exact: true })).toBeVisible();
+    }
+    await page.getByRole('button', { name: 'Sair da conta' }).click();
+    await expect(page).toHaveURL(/\/auth\/login$/);
+    await completePopup(page, 'Continuar com Google');
+    await expect(page.getByText(name, { exact: true })).toBeVisible();
+    const mailbox = await page.getByText(/^[a-f0-9]{32}@example\.test$/).innerText();
+    await restoreSocial(page);
+    await expectNotice(mailbox, 'restored');
+    await expect(page.getByText(name, { exact: true })).toBeVisible();
+    await manageMethods(page, name);
+    await expectNotice(mailbox, 'password');
+    await expect(page.getByText(name, { exact: true })).toBeVisible();
+  },
+);
 
 test('BFF com Socialite · cancelamento, X sem e-mail e prova recebida no Mailpit', async ({ page }) => {
   await page.goto('/auth/login');

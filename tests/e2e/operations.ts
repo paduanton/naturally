@@ -4,7 +4,8 @@ import { readFileSync, writeFileSync } from 'node:fs';
 export { expect, type Page, type BrowserContext } from '@playwright/test';
 
 const inventory = JSON.parse(readFileSync('contracts/frontend-operations.json', 'utf8'));
-const expressions = Object.keys(inventory).map((operation) => {
+const identity = JSON.parse(readFileSync('contracts/identity-versioned.json', 'utf8'));
+const expressions = [...Object.keys(inventory), identity.operation as string].map((operation) => {
   const [method, path] = operation.split(' ');
   const pattern = path.replace(/\{(\w+)\}/g, (_, part: string) => {
     if (part === 'connection') return '(?:friends|followers|following)';
@@ -24,6 +25,13 @@ export const test = base.extend<{ observe: (context: BrowserContext) => void }>(
         const url = new URL(response.url());
         if (url.origin !== baseURL || !url.pathname.startsWith('/api/v1/')) return;
         const verb = response.request().method();
+        if (
+          verb + ' ' + url.pathname === identity.operation &&
+          !info.project.name.startsWith('chromium-identity-')
+        ) {
+          unknown++;
+          return;
+        }
         const found = expressions.filter((op) => op.method === verb && op.matcher.test(url.pathname));
         if (found.length !== 1) {
           unknown++;

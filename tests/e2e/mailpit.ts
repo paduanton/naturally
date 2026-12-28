@@ -46,7 +46,7 @@ export async function expectNotice(email: string, kind: keyof typeof subjects, n
 
 // Read only mail addressed to this synthetic account. Do not persist links or
 // include proofs, request bodies, cookie values or full URLs in assertions.
-export async function mailLink(email: string, path: string) {
+export async function mailLink(email: string, path: string, previous?: string) {
   let href = '';
   await expect
     .poll(
@@ -55,7 +55,7 @@ export async function mailLink(email: string, path: string) {
           const { HTML } = await (await fetch(mailpit + '/message/' + message.ID)).json();
           for (const match of HTML.matchAll(/href="([^"]+)"/g)) {
             const url = URL.parse(match[1].replaceAll('&amp;', '&'));
-            if (url?.origin === origin && url.pathname.startsWith(path)) {
+            if (url?.origin === origin && url.pathname.startsWith(path) && url.href !== previous) {
               href = url.href;
               return true;
             }

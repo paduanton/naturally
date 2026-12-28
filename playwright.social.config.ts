@@ -10,7 +10,7 @@ export default defineConfig({
   reporter: 'list',
   projects: [{ name: 'chromium-bff-social-simulated', use: { ...devices['Desktop Chrome'] } }],
   webServer: {
-    command: 'npm start -- --proxy-config tests/bff-social/proxy.cjs',
+    command: 'npm start -- --no-hmr --no-live-reload --proxy-config tests/bff-social/proxy.cjs',
     url: 'http://localhost:4200',
     reuseExistingServer: false,
     timeout: 120000,

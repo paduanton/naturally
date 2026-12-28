@@ -23,7 +23,7 @@ test('Identity rejects partial, failed, mixed or out-of-scope evidence', (t) => 
   t.after(() => workspace.remove());
   const cwd = workspace.path;
   mkdirSync(join(cwd, 'contracts'));
-  for (const file of ['identity.openapi.json', 'frontend-operations.json']) {
+  for (const file of ['identity.openapi.json', 'frontend-operations.json', 'identity-versioned.json']) {
     copyFileSync(join('contracts', file), join(cwd, 'contracts', file));
   }
   const report = (suite, target, operations, status = 'passed') => {
@@ -46,9 +46,13 @@ test('Identity rejects partial, failed, mixed or out-of-scope evidence', (t) => 
   );
   const target = 'chromium-identity-social-simulated';
   report('identity-social', target, []);
+  report('identity-email', 'chromium-identity-email', []);
   const partial = inspect();
   assert.equal(partial.status, 1);
   assert(partial.stdout.includes(login));
+  const verify = 'POST /api/v1/auth/email/verify';
+  assert(partial.stdout.includes(verify));
+  report('identity-email', 'chromium-identity-email', [verify]);
   report('identity-social', target, [login], 'failed');
   assert.match(inspect().stderr, /Only inspect successful browser runs/);
   report('identity-social', 'chromium-bff-social-simulated', [login]);
@@ -58,5 +62,5 @@ test('Identity rejects partial, failed, mixed or out-of-scope evidence', (t) => 
   report('identity-social', target, [login]);
   const combined = inspect();
   assert.equal(combined.status, 0, combined.stderr);
-  assert.match(combined.stdout, /36\/36 direct bindings/);
+  assert.match(combined.stdout, /37\/37 direct bindings/);
 });
