@@ -159,10 +159,23 @@ describe('session lifecycle', () => {
     const state = { url: '/account' } as RouterStateSnapshot;
     const route = {} as ActivatedRouteSnapshot;
     expect(await TestBed.runInInjectionContext(() => sessionGuard(route, state))).toBe(true);
+    TestBed.inject(Router).navigated = true;
     api.me.mockRejectedValueOnce(new HttpErrorResponse({ status: 401 }));
     const result = await TestBed.runInInjectionContext(() => sessionGuard(route, state));
     expect(TestBed.inject(Router).serializeUrl(result as ReturnType<Router['createUrlTree']>)).toBe(
       '/auth/login?returnUrl=%2Faccount',
+    );
+  });
+  it('uses the completed bootstrap read on a private deep link even during an outage', async () => {
+    api.me.mockRejectedValueOnce(new HttpErrorResponse({ status: 503 }));
+    await store.restore();
+    const result = await TestBed.runInInjectionContext(() =>
+      sessionGuard({} as ActivatedRouteSnapshot, { url: '/favorites' } as RouterStateSnapshot),
+    );
+    expect(api.me).toHaveBeenCalledOnce();
+    expect(store.state().status).toBe('unavailable');
+    expect(TestBed.inject(Router).serializeUrl(result as ReturnType<Router['createUrlTree']>)).toBe(
+      '/auth/login?returnUrl=%2Ffavorites',
     );
   });
 });
