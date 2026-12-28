@@ -1,5 +1,34 @@
 # Naturally — estado da modernização
 
+## Etapa 8 · correções C85–C87 de 28/12/2026
+
+Base `6e30ff3` em `master` após o envio de C75–C84. As duas tentativas da
+[execução anterior](https://github.com/paduanton/naturally/actions/runs/52288895803)
+mostraram o campo “Seu nome” vazio e inválido no cadastro social. Os dois
+formulários compartilham rótulos e o fechamento do popup pode anteceder a
+navegação da janela principal.
+
+Validação local no Windows com Node 26.15.0 e npm 11.21.3:
+
+- C85 · Playwright com `-c playwright.browsers.config.ts --grep "voltar do cadastro preserva" --repeat-each 3`
+  passou 6/6 contra o mock em Firefox e WebKit. A jornada aguarda a URL social,
+  verifica o destino privado e ambos os valores antes do envio. Sem retries extras.
+- C86 · `npm ci`, `npm ls domutils` e `npm audit --audit-level=moderate` na raiz
+  e auditoria em `tools/contracts` passaram. As duas auditorias retornaram zero
+  vulnerabilidades. Os overrides de `renderkid@3.0.0` reutilizam os parsers
+  que já resolvem `domutils@4.1.2`. Validei a renderização de erros com
+  PrettyError e html-webpack-plugin e a compilação com `npm run build-storybook`.
+  Reavaliar os overrides quando a dependência aceitar esses parsers diretamente.
+- C87 · Com `GITHUB_ACTIONS=true`, `CI=true` e `VITEST_MAX_WORKERS=1`,
+  o reporter detalhado reproduziu 10 erros de IntersectionObserver em três
+  suítes. Após controlar os blocos adiados pelo TestBed, `npm test -- --coverage --reporters=verbose`
+  passou 384/384 sem esses erros. `node tools/coverage.mjs` aprovou os 56
+  arquivos e os quatro limites globais, com 96,96% em ramificações.
+
+Próxima validação externa após o CI: confirmar os contratos implantados e
+os callbacks HTTPS com aplicativos autorizados em homologação. Os testes
+sociais desta rodada usaram provedores simulados.
+
 ## Etapa 8 · retomada de 24/12/2026 (America/Sao_Paulo)
 
 Frontend `master` em `66b8d26`, igual ao remoto na conferência. Os lotes

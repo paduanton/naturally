@@ -1,4 +1,4 @@
-import { TestBed } from '@angular/core/testing';
+import { DeferBlockBehavior, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
 import { BehaviorSubject, of, Subject, throwError } from 'rxjs';
@@ -54,6 +54,7 @@ describe('recipe presentation journeys', () => {
       remove: vi.fn().mockResolvedValue(undefined),
     };
     TestBed.configureTestingModule({
+      deferBlockBehavior: DeferBlockBehavior.Manual,
       providers: [
         provideRouter([]),
         { provide: RecipeApi, useValue: api },
@@ -96,10 +97,12 @@ describe('recipe presentation journeys', () => {
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
     expect(fixture.componentInstance.form.controls.category.value).toBe('other');
   });
-  it('renders real cards with detail and author links', () => {
+  it('renders detail and author links before loading the card thumbnail', () => {
     const fixture = TestBed.createComponent(RecipeCardComponent);
     fixture.componentRef.setInput('recipe', example);
     fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Receita da comunidade');
+    expect(fixture.nativeElement.querySelector('nat-recipe-thumbnail')).toBeNull();
     expect(fixture.nativeElement.textContent).toContain('30 min');
     expect(fixture.nativeElement.querySelector('h2 a').getAttribute('href')).toBe('/recipes/1');
     expect(fixture.nativeElement.querySelector('.author').getAttribute('href')).toBe('/people/anacozinha');
