@@ -113,8 +113,18 @@ test('mock OAuth: voltar do cadastro preserva a rota privada e isola confirmaç�
   await page.goto('/settings/security');
   await page.getByRole('link', { name: 'Criar minha conta' }).click();
   await completePopup(page, 'Continuar com Google');
-  await page.getByLabel('Seu nome', { exact: true }).fill('Pessoa social');
-  await page.getByLabel('Nome de usuário', { exact: true }).fill('cozinhasocial');
+  // The popup closes before the opener finishes checking the session.
+  // The local signup form has the same field labels as the social one.
+  await expect(page).toHaveURL(
+    (url) =>
+      url.pathname === '/auth/social/complete' && url.searchParams.get('returnUrl') === '/settings/security',
+  );
+  const name = page.getByLabel('Seu nome', { exact: true });
+  const username = page.getByLabel('Nome de usuário', { exact: true });
+  await name.fill('Pessoa social');
+  await username.fill('cozinhasocial');
+  await expect(name).toHaveValue('Pessoa social');
+  await expect(username).toHaveValue('cozinhasocial');
   await page.getByRole('button', { name: 'Criar minha conta', exact: true }).click();
   await expect(page).toHaveURL(/\/settings\/security$/);
   await page.getByText('Confirmar identidade para uma alteração').click();
