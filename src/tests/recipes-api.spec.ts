@@ -2,6 +2,8 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { firstValueFrom } from 'rxjs';
+import { Router, provideRouter } from '@angular/router';
+import { routes } from '../app/app.routes';
 import { RUNTIME_CONFIG } from '../app/core/runtime-config';
 import { RecipeApi } from '../app/features/recipes/data-access/recipe-api';
 import {
@@ -37,6 +39,20 @@ const detail = {
   instructions: [{ position: 1, description: 'Cozinhe.' }],
   tags: ['caseiro'],
 };
+describe('recipe deep links', () => {
+  it('rejects invalid ids before loading a recipe or opening the creation form', async () => {
+    TestBed.configureTestingModule({ providers: [provideRouter(routes)] });
+    const router = TestBed.inject(Router);
+    for (const id of ['0', '01', 'abc', '-1', '1.5', '2e3', '9007199254740993']) {
+      for (const suffix of ['', '/edit']) {
+        await router.navigateByUrl('/recipes/' + id + suffix);
+        expect(router.routerState.snapshot.root.firstChild?.routeConfig?.path).toBe('**');
+      }
+    }
+    await router.navigateByUrl('/recipes/123');
+    expect(router.routerState.snapshot.root.firstChild?.routeConfig?.path).toBe('recipes/:id');
+  });
+});
 describe('recipe contract parsers', () => {
   it('projects metadata, detail and pagination without unknown fields', () => {
     expect(parseRecipe({ ...recipe, secret: 'discarded' })).toEqual(recipe);
@@ -122,6 +138,11 @@ describe('RecipeApi', () => {
     http.expectOne('/api/v1/recipes/categories').flush({ data: ['other'] });
     expect(await options).toEqual(['other']);
   });
+  it('rejects a detail for a different recipe', async () => {
+    const result = firstValueFrom(api.detail(2));
+    http.expectOne('/api/v1/recipes/2').flush({ data: detail });
+    await expect(result).rejects.toThrow('Receita divergente');
+  });
   it('performs metadata and collection writes as separate operations', async () => {
     const input = {
       title: 'Arroz',
@@ -142,6 +163,9 @@ describe('RecipeApi', () => {
     const updated = api.update(1, input);
     http.expectOne('/api/v1/recipes/1').flush({ data: recipe });
     await updated;
+    const wrongRecipe = api.update(2, input);
+    http.expectOne('/api/v1/recipes/2').flush({ data: recipe });
+    await expect(wrongRecipe).rejects.toThrow('Receita divergente');
     for (const [operation, suffix, body] of [
       [
         () => api.ingredients(1, [{ measure: '1', description: 'arroz' }]),

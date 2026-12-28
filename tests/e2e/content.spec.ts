@@ -28,6 +28,21 @@ test('descoberta pública preserva filtros e detalhe ausente tem erro recuperáv
   await expect(page.getByRole('link', { name: 'Explorar receitas' })).toBeVisible();
 });
 
+test('descoberta pública recusa links de receita inválidos antes do login ou da leitura', async ({
+  page,
+}) => {
+  let recipeRequests = 0;
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname.startsWith('/api/v1/recipes')) recipeRequests++;
+  });
+  for (const path of ['/recipes/0/edit', '/recipes/1e2', '/recipes/9007199254740993/edit']) {
+    await page.goto(path);
+    await expect(page.getByRole('heading', { name: 'Este caminho não chegou à cozinha.' })).toBeVisible();
+    await expect(page.locator('main form')).toHaveCount(0);
+  }
+  expect(recipeRequests).toBe(0);
+});
+
 test('descoberta pública recupera filtros recusados e recarrega só as categorias ausentes', async ({
   page,
 }) => {

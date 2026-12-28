@@ -14,6 +14,12 @@ import {
   record,
   text,
 } from '../domain/recipe';
+
+function expectedRecipe<T extends { id: number }>(id: number, recipe: T): T {
+  if (recipe.id !== id) throw new Error('Receita divergente da solicitada.');
+  return recipe;
+}
+
 @Injectable({ providedIn: 'root' })
 export class RecipeApi {
   private readonly http = inject(HttpClient);
@@ -27,7 +33,7 @@ export class RecipeApi {
   detail(id: number) {
     return this.http
       .get<unknown>(`${this.base}/recipes/${id}`)
-      .pipe(map((value) => parseRecipeDetail(record(value)['data'])));
+      .pipe(map((value) => expectedRecipe(id, parseRecipeDetail(record(value)['data']))));
   }
   options(kind: 'categories' | 'meal-types') {
     return this.http
@@ -38,7 +44,8 @@ export class RecipeApi {
     return parseRecipe(record(await this.write('POST', '/recipes', input))['data']);
   }
   async update(id: number, input: RecipeInput) {
-    return parseRecipe(record(await this.write('PATCH', `/recipes/${id}`, input))['data']);
+    const recipe = parseRecipe(record(await this.write('PATCH', `/recipes/${id}`, input))['data']);
+    return expectedRecipe(id, recipe);
   }
   remove(id: number) {
     return this.write('DELETE', `/recipes/${id}`, {});

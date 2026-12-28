@@ -1,6 +1,13 @@
-import { Routes } from '@angular/router';
+import { CanMatchFn, Routes } from '@angular/router';
 import { sessionGuard } from './features/identity/application/session-guard';
 import { recipeEditorGuard } from './features/recipes/application/recipe-editor.guard';
+
+// Match Recipes/Http/routes.php before numeric conversion can change the requested id.
+const validRecipeId: CanMatchFn = (_, segments) => {
+  const id = segments[1].path;
+  return /^[1-9][0-9]*$/.test(id) && Number.isSafeInteger(Number(id));
+};
+
 export const routes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'recipes' },
   { path: 'login', redirectTo: 'auth/login' },
@@ -94,6 +101,7 @@ export const routes: Routes = [
   },
   {
     path: 'recipes/:id/edit',
+    canMatch: [validRecipeId],
     title: 'Editar receita · Naturally',
     canActivate: [sessionGuard],
     canDeactivate: [recipeEditorGuard],
@@ -102,6 +110,7 @@ export const routes: Routes = [
   },
   {
     path: 'recipes/:id',
+    canMatch: [validRecipeId],
     title: 'Receita · Naturally',
     loadComponent: () =>
       import('./features/recipes/presentation/recipe-detail.page').then((m) => m.RecipeDetailPage),
