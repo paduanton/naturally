@@ -6,6 +6,7 @@ runtime:
   apiBasePath: /api/v1
   version: "1.0.0"
   socialProviders: []
+  emailVerificationIntent: false
 resources:
   requests: { cpu: 25m, memory: 32Mi }
   limits: { cpu: 250m, memory: 128Mi }

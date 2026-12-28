@@ -4,6 +4,7 @@ import { SocialCompletionPage } from './social-completion.page';
 import { IdentityAccountApi } from '../data-access/identity-account-api';
 import { SessionStore } from '../application/session-store';
 import { SOCIAL_WINDOW } from '../application/social-auth';
+import { signal } from '@angular/core';
 const meta: Meta<SocialCompletionPage> = {
   title: 'Identity/Pages/SocialCompletion',
   component: SocialCompletionPage,
@@ -37,6 +38,21 @@ const meta: Meta<SocialCompletionPage> = {
   },
 };
 export default meta;
+function failedReturn(result: 'cancelled' | 'conflict'): StoryObj<SocialCompletionPage> {
+  return {
+    decorators: [
+      applicationConfig({
+        providers: [
+          { provide: ActivatedRoute, useValue: { snapshot: { data: { mode: 'complete' } } } },
+          { provide: SOCIAL_WINDOW, useValue: { opener: null, location: { search: '?result=' + result } } },
+          { provide: SessionStore, useValue: { account: signal(result === 'conflict' ? { id: 1 } : null) } },
+        ],
+      }),
+    ],
+  };
+}
+export const CancelledLogin = failedReturn('cancelled');
+export const LinkConflict = failedReturn('conflict');
 export const MissingEmail: StoryObj<SocialCompletionPage> = {};
 export const VerifiedEmail: StoryObj<SocialCompletionPage> = {
   decorators: [

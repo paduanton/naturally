@@ -64,17 +64,23 @@ try {
   }
   for (const path of [
     '/auth/login',
+    '/auth/login?intent=email-verification',
     '/auth/login?returnUrl=%2Fsettings%2Fsecurity',
     '/auth/register',
     '/auth/forgot-password',
     '/account',
     '/auth/complete',
+    '/auth/complete?result=cancelled',
+    '/auth/complete?result=conflict',
     '/auth/email-verification',
+    '/auth/email-verification?result=ready',
+    '/auth/email-verification?result=account-mismatch',
     '/auth/social/complete',
     '/auth/social/verify-email',
     '/auth/restore-account',
     '/auth/reset-password',
     '/settings/security',
+    '/settings/security?result=cancelled',
     '/settings/profile',
     '/recipes/new',
     '/recipes/42',
@@ -104,6 +110,14 @@ try {
     assert.equal(boundary.status, 503, `BFF route stays out of SPA: ${path}`);
     assert.match(boundary.headers.get('content-type'), /application\/problem\+json/);
   }
+  const confirm = await fetch(origin + '/api/v1/auth/email/verify', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: '{}',
+    redirect: 'manual',
+  });
+  assert.equal(confirm.status, 503, 'Email confirmation belongs to the BFF');
+  assert.match(confirm.headers.get('content-type'), /application\/problem\+json/);
   assert.equal((await fetch(`${origin}/missing.js`)).status, 404, 'Missing assets cannot return index.html');
   assert.equal(docker(['exec', id, 'id', '-u']), '101');
   console.log(local ? 'Mounted local bundle passed.' : 'Packaged image passed.');

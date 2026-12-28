@@ -13,7 +13,7 @@ const meta: Meta<SecurityPage> = {
     applicationConfig({
       providers: [
         provideRouter([]),
-        { provide: SOCIAL_WINDOW, useValue: { opener: null } },
+        { provide: SOCIAL_WINDOW, useValue: { opener: null, location: { search: '' } } },
         { provide: RUNTIME_CONFIG, useValue: { socialProviders: [] } },
         { provide: SocialAuthService, useValue: { busy: signal(false), fallbackAvailable: signal(false) } },
         {
@@ -44,3 +44,12 @@ const meta: Meta<SecurityPage> = {
 };
 export default meta;
 export const Default: StoryObj<SecurityPage> = {};
+export const CancelledLink: StoryObj<SecurityPage> = {
+  decorators: [
+    applicationConfig({
+      providers: [
+        { provide: SOCIAL_WINDOW, useValue: { opener: null, location: { search: '?result=cancelled' } } },
+      ],
+    }),
+  ],
+};
