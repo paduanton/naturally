@@ -79,10 +79,24 @@ function snapshot() {
       assert(entry.isFile() && expected.has(file), 'Unexpected runtime entry: ' + file);
     }
   }
-  const override = ['init', 'tools', 'dependencies', 'api'].map(
+  const override = ['init', 'tools', 'dependencies'].map(
     (service) => '  ' + service + ':\n    image: naturally-php-development:security-php8513',
   );
-  materialize('local-runtime.yml', Buffer.from(['services:', ...override].join('\n')));
+  // The API reads an immutable Git snapshot. Avoid reloading PHP files over a host bind mount.
+  const command =
+    '    command: [php, -d, opcache.enable_cli=1, -d, opcache.validate_timestamps=0, -S, "0.0.0.0:8080", -t, public, public/index.php]';
+  materialize(
+    'local-runtime.yml',
+    Buffer.from(
+      [
+        'services:',
+        ...override,
+        '  api:',
+        '    image: naturally-php-development:security-php8513',
+        command,
+      ].join('\n'),
+    ),
+  );
   const contract = readFileSync('contracts/identity.openapi.json');
   assert(
     contract.equals(readFileSync(resolve(root, 'runtime/resources/contracts/identity.openapi.json'))),
