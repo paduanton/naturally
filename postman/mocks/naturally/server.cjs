@@ -44,6 +44,7 @@ function createMock({ origin = 'http://localhost:4200' } = {}) {
       const contextId = String(req.headers['x-mock-session'] || 'development');
       if (!contexts.has(contextId)) contexts.set(contextId, { sessions: new Map(), users: new Map(), nextId: 1 });
       const context = contexts.get(contextId);
+      const versioned = req.headers['x-mock-identity'] === 'versioned';
       const cookies = Object.fromEntries(String(req.headers.cookie || '').split(';').filter((item) => item.includes('=')).map((item) => {
         const index = item.indexOf('='); return [item.slice(0, index).trim(), decodeURIComponent(item.slice(index + 1))];
       }));
@@ -67,6 +68,7 @@ function createMock({ origin = 'http://localhost:4200' } = {}) {
         else {
           const limit = /\/images(?:\/\d+)?$/.test(url.pathname) ? 6 * 1024 * 1024 : 16384;
           let raw = ''; for await (const chunk of req) { raw += chunk; if (Buffer.byteLength(raw) > limit) return problem(413, 'body_too_large'); }
+          if (versioned && url.pathname === '/api/v1/auth/email/verify' && !raw) return problem(400, 'malformed_json');
           try { body = JSON.parse(raw || '{}'); } catch { return problem(400, 'malformed_json'); }
         }
         if (!body || typeof body !== 'object' || Array.isArray(body)) return problem(422, 'validation', { body: ['Invalid payload.'] });
@@ -115,7 +117,7 @@ function createMock({ origin = 'http://localhost:4200' } = {}) {
         if (!empty(body)) return problem(422, 'validation', { body: ['Expected an empty object.'] });
         rotate(); return send(204);
       }
-      const requestContext = { req, res, url, body, session, context, send, problem, rotate };
+      const requestContext = { req, res, url, body, session, context, send, problem, rotate, versioned };
       if (await handleIdentityExtra(requestContext)) return;
       if (await handleContent(requestContext)) return;
       return problem(501, 'mock_operation_not_implemented');

@@ -156,6 +156,28 @@ test('mock OAuth: blocked popup requires explicit same-tab continuation', async 
   await expect(page.getByRole('button', { name: 'Criar minha conta', exact: true })).toBeVisible();
 });
 
+test('mock OAuth versionado: cancelamento no popup e na mesma aba não inicia cadastro', async ({
+  page,
+  context,
+}) => {
+  await socialMock(context, true);
+  await context.setExtraHTTPHeaders({ 'x-mock-session': randomUUID(), 'x-mock-identity': 'versioned' });
+  await page.goto('/auth/login');
+  await completePopup(page, 'Continuar com Google');
+  await expect(page.getByRole('alert')).toContainText('Você cancelou');
+  await expect(page).toHaveURL(/\/auth\/login$/);
+  await page.evaluate(() => {
+    window.open = () => null;
+  });
+  await page.getByRole('button', { name: 'Continuar com Facebook' }).click();
+  await page.getByRole('button', { name: 'Continuar nesta aba', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('Você cancelou');
+  await expect(page).toHaveURL(/\/auth\/complete\?result=cancelled$/);
+  await expect(page.getByRole('button', { name: 'Criar minha conta' })).toHaveCount(0);
+  await page.getByRole('link', { name: 'Voltar para entrar' }).click();
+  await expect(page).toHaveURL(/\/auth\/login$/);
+});
+
 test('mock OAuth: denied callback and closed popup never authenticate the opener', async ({
   page,
   context,

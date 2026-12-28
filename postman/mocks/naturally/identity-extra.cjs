@@ -17,8 +17,26 @@ const samePassword = (body) => body.password === body.password_confirmation;
 const empty = (body) => body && typeof body === 'object' && !Array.isArray(body) && !Object.keys(body).length;
 
 /** Local-only faithful subset. Proof delivery is inspectable only through /__mock/identity/mailbox. */
-async function handleIdentityExtra({ req, res, url, body, session, context, send, problem, rotate }) {
+async function handleIdentityExtra({ req, res, url, body, session, context, send, problem, rotate, versioned }) {
   const path = url.pathname, method = req.method;
+  // Simulate opening the latest delivery in a controlled mailbox. No signed links in mock data.
+  if (versioned && method === 'POST' && (path === '/__mock/identity/open-verification' || path === '/api/v1/auth/email/verify')) {
+    const account = context.users.get(session.userId);
+    if (!empty(body)) { problem(422, 'validation'); return true; }
+    if (path === '/__mock/identity/open-verification') {
+      if (!session.delivery) { problem(404, 'missing_delivery'); return true; }
+      session.emailIntent = session.delivery;
+    } else {
+      if (!account || account.deleted) { problem(401, 'unauthenticated'); return true; }
+      const intent = session.emailIntent;
+      if (!intent || intent !== account.delivery || intent.email !== account.account.email || intent.expires < Date.now()) {
+        problem(403, 'verification_denied'); return true;
+      }
+      account.account.email_verified = true;
+    }
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    send(204); return true;
+  }
   const relevant = path.startsWith('/api/v1/auth/social/') || path.startsWith('/api/v1/users/me/social-accounts') || path.startsWith('/api/v1/auth/sessions') ||
     ['/api/v1/auth/password/confirm','/api/v1/auth/password','/api/v1/auth/password/recovery','/api/v1/auth/password/reset','/api/v1/auth/account/restoration','/api/v1/auth/account/restore','/api/v1/auth/email/verification-notification','/api/v1/users/me','/api/v1/users/me/email'].includes(path) || path.startsWith('/api/v1/users/me/phones') || path === '/__mock/identity/mailbox';
   if (!relevant) return false;
@@ -52,7 +70,15 @@ async function handleIdentityExtra({ req, res, url, body, session, context, send
   const callback = path.match(/^\/api\/v1\/auth\/social\/(google|facebook|x)\/callback$/);
   if (callback && method === 'GET') {
     const state = url.searchParams.get('state'), flow = extra.oauth.get(state); extra.oauth.delete(state);
-    if (!flow || flow.session !== session || flow.provider !== callback[1] || flow.expires < Date.now() || url.searchParams.has('error') || !url.searchParams.get('code')) return fail(401, 'oauth_denied');
+    const validFlow = flow && flow.session === session && flow.provider === callback[1] && flow.expires >= Date.now();
+    if (!validFlow || url.searchParams.has('error') || !url.searchParams.get('code')) {
+      if (!versioned || req.headers['sec-fetch-mode'] !== 'navigate' || req.headers['sec-fetch-dest'] !== 'document') return fail(401, 'oauth_denied');
+      const cancelled = validFlow && url.searchParams.get('error') === 'access_denied' && !url.searchParams.has('code');
+      const destination = cancelled && ['link','confirm'].includes(flow.purpose) ? '/settings/security' : '/auth/complete';
+      res.setHeader('Referrer-Policy', 'no-referrer');
+      res.setHeader('Location', destination + '?result=' + (cancelled ? 'cancelled' : 'invalid'));
+      return ok(303);
+    }
     const provider = callback[1]; const existing = [...context.users.values()].find((entry) => (entry.socialAccounts || []).some((account) => account.provider === provider && account.subject === 'mock-subject'));
     let destination = '/auth/complete';
     if (flow.purpose === 'confirm') { session.confirmedAt = Date.now(); destination = '/settings/security'; }
@@ -113,7 +139,14 @@ async function handleIdentityExtra({ req, res, url, body, session, context, send
     if (!check('Confirmation') || !user.digest || !timingSafeEqual(scryptSync(body.password, user.salt, 32), user.digest)) return fail(422, 'invalid_credentials');
     session.confirmedAt = Date.now(); return ok(204);
   }
-  if (path === '/api/v1/auth/email/verification-notification' && method === 'POST') { if (!empty(body)) return fail(422, 'validation'); return ok(202); }
+  if (path === '/api/v1/auth/email/verification-notification' && method === 'POST') {
+    if (!empty(body)) return fail(422, 'validation');
+    if (versioned && !user.account.email_verified) {
+      user.delivery = { email: user.account.email, expires: Date.now() + 3600000 };
+      session.delivery = user.delivery;
+    }
+    return ok(202);
+  }
   if (path === '/api/v1/auth/sessions' && method === 'GET') {
     const data = []; for (const item of context.sessions.values()) if (item.userId === session.userId) { item.reference ??= random(); data.push({ reference: item.reference, last_seen_at: new Date().toISOString(), current: item === session }); }
     return page(data);

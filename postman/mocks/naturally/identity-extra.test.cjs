@@ -12,12 +12,13 @@ before(async () => {
 });
 after(async () => { server.closeAllConnections(); await new Promise((resolve) => server.close(resolve)); });
 
-function browser() {
+function browser(versioned = false) {
   const context = randomUUID(), cookies = {};
   return async (path, method = 'GET', body = {}) => new Promise((resolve, reject) => {
     const payload = method === 'GET' ? undefined : JSON.stringify(body);
     const request = http.request({ hostname: '127.0.0.1', port, path, method, headers: {
       Host: 'localhost:4200', Origin: 'http://localhost:4200', 'x-mock-session': context,
+      ...(versioned ? { 'x-mock-identity': 'versioned' } : {}),
       Cookie: Object.entries(cookies).map(([key, value]) => `${key}=${value}`).join('; '),
       'Content-Type': 'application/json', 'X-XSRF-TOKEN': decodeURIComponent(cookies['XSRF-TOKEN'] || ''),
       ...(payload ? { 'Content-Length': Buffer.byteLength(payload) } : {}),
@@ -32,12 +33,35 @@ function browser() {
     request.on('error', reject); request.end(payload);
   });
 }
-async function account() {
-  const request = browser(), password = randomUUID();
+async function account(versioned = false) {
+  const request = browser(versioned), password = randomUUID();
   await request('/api/v1/auth/csrf-cookie');
   assert.equal((await request('/api/v1/auth/register', 'POST', { name: 'Pessoa sintética', username: 'cozinha01', email: 'pessoa@example.test', password, password_confirmation: password })).status, 201);
   return { request, password };
 }
+test('versioned identity: only the latest prepared intent confirms the current email', async () => {
+  const verify = '/api/v1/auth/email/verify';
+  const open = '/__mock/identity/open-verification';
+  const resend = '/api/v1/auth/email/verification-notification';
+  const legacy = await account();
+  assert.equal((await legacy.request(verify, 'POST')).status, 501);
+  const guest = browser(true);
+  assert.equal((await guest(verify, 'POST')).status, 419);
+  await guest('/api/v1/auth/csrf-cookie');
+  assert.equal((await guest(verify, 'POST')).status, 401);
+  const { request } = await account(true);
+  assert.equal((await request(verify, 'POST')).status, 403);
+  assert.equal((await request(open, 'POST')).status, 404);
+  assert.equal((await request(resend, 'POST')).status, 202);
+  assert.equal((await request(open, 'POST')).status, 204);
+  assert.equal((await request(resend, 'POST')).status, 202);
+  assert.equal((await request(verify, 'POST')).status, 403);
+  assert.equal((await request(open, 'POST')).status, 204);
+  assert.equal((await request(verify, 'POST', { id: 1 })).status, 422);
+  assert.equal((await request('/api/v1/auth/me')).body.data.email_verified, false);
+  assert.equal((await request(verify, 'POST')).status, 204);
+  assert.equal((await request('/api/v1/auth/me')).body.data.email_verified, true);
+});
 async function authorize(request, provider, purpose = 'authorization') {
   const response = await request(`/api/v1/auth/social/${provider}/${purpose}`, 'POST');
   assert.equal(response.status, 200);
