@@ -64,7 +64,10 @@ try {
   }
   for (const path of [
     '/auth/login',
+    '/auth/login?returnUrl=%2Fsettings%2Fsecurity',
     '/auth/register',
+    '/auth/forgot-password',
+    '/account',
     '/auth/complete',
     '/auth/email-verification',
     '/auth/social/complete',
@@ -74,6 +77,8 @@ try {
     '/settings/security',
     '/settings/profile',
     '/recipes/new',
+    '/recipes/42',
+    '/recipes/42/edit',
     '/favorites',
   ]) {
     const response = await fetch(origin + path);
@@ -85,14 +90,20 @@ try {
     assert.equal(response.headers.get('referrer-policy'), 'no-referrer');
     assert.ok((await response.text()) === html, `SPA shell on ${path}`);
   }
-  for (const path of ['/api/v1/auth/email/verify/1/placeholder', '/api/v1/auth/social/google/callback']) {
+  for (const path of [
+    '/api/v1/auth/me',
+    '/api/v1/auth/csrf-cookie',
+    '/api/v1/recipes/42',
+    '/api/v1/auth/email/verify/1/placeholder',
+    '/api/v1/auth/social/google/callback',
+    '/api/v1/auth/social/facebook/callback',
+    '/api/v1/auth/social/x/callback',
+    '/api/v1/does-not-exist',
+  ]) {
     const boundary = await fetch(origin + path, { redirect: 'manual' });
-    assert.equal(boundary.status, 503, `Server callback stays out of SPA: ${path}`);
+    assert.equal(boundary.status, 503, `BFF route stays out of SPA: ${path}`);
     assert.match(boundary.headers.get('content-type'), /application\/problem\+json/);
   }
-  const api = await fetch(`${origin}/api/v1/does-not-exist`);
-  assert.equal(api.status, 503, 'Standalone image cannot pretend to be the BFF');
-  assert.match(api.headers.get('content-type'), /application\/problem\+json/);
   assert.equal((await fetch(`${origin}/missing.js`)).status, 404, 'Missing assets cannot return index.html');
   assert.equal(docker(['exec', id, 'id', '-u']), '101');
   console.log(local ? 'Mounted local bundle passed.' : 'Packaged image passed.');
