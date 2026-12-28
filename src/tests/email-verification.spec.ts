@@ -6,6 +6,7 @@ import { SessionStore, SessionState } from '../app/features/identity/application
 import { IdentityAccountApi } from '../app/features/identity/data-access/identity-account-api';
 import { EmailVerificationPage } from '../app/features/identity/presentation/email-verification.page';
 import { safeReturnUrl } from '../app/features/identity/domain/account';
+import { RUNTIME_CONFIG } from '../app/core/runtime-config';
 
 const account = {
   id: 1,
@@ -15,16 +16,19 @@ const account = {
   birthday: null,
   email_verified: false,
 };
-function render(result = 'success') {
+function render(result = 'success', emailVerificationIntent = false) {
   const state = signal<SessionState>({ status: 'authenticated', account });
   const restore = vi.fn(async () => state());
   const resendVerification = vi.fn(async () => undefined);
+  const confirmVerification = vi.fn(async () => undefined);
+  const refresh = vi.fn(async () => state());
   TestBed.configureTestingModule({
     providers: [
       provideRouter([]),
       { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap({ result }) } } },
-      { provide: SessionStore, useValue: { state, restore } },
-      { provide: IdentityAccountApi, useValue: { resendVerification } },
+      { provide: RUNTIME_CONFIG, useValue: { emailVerificationIntent } },
+      { provide: SessionStore, useValue: { state, restore, refresh } },
+      { provide: IdentityAccountApi, useValue: { resendVerification, confirmVerification } },
     ],
   });
   const f = TestBed.createComponent(EmailVerificationPage);
@@ -32,9 +36,49 @@ function render(result = 'success') {
     f.detectChanges();
     return f.nativeElement.textContent as string;
   };
-  return { state, restore, resendVerification, f, view, page: f.componentInstance };
+  return {
+    state,
+    restore,
+    refresh,
+    confirmVerification,
+    resendVerification,
+    f,
+    view,
+    page: f.componentInstance,
+  };
 }
 describe('verificação do e-mail da conta atual', () => {
+  it('exige clique, não repete a escrita e só anuncia sucesso depois de me', async () => {
+    const { page, f, state, view, refresh, confirmVerification } = render('ready', true);
+    expect(view()).toContain('Confirmar este e-mail');
+    expect(confirmVerification).not.toHaveBeenCalled();
+    f.nativeElement.querySelector('button').click();
+    await page.confirm();
+    await f.whenStable();
+    expect(confirmVerification).toHaveBeenCalledOnce();
+    expect(refresh).toHaveBeenCalledWith({ notifyTabs: true });
+    expect(view()).not.toContain('E-mail confirmado');
+    await page.confirm();
+    expect(confirmVerification).toHaveBeenCalledOnce();
+    state.set({ status: 'authenticated', account: { ...account, email_verified: true } });
+    expect(view()).toContain('E-mail confirmado');
+  });
+  it('descarta a intenção ao trocar de conta', async () => {
+    const { state, page, view, confirmVerification } = render('ready', true);
+    state.set({ status: 'authenticated', account: { ...account, id: 42 } });
+    expect(view()).not.toContain('Confirmar este e-mail');
+    await page.confirm();
+    expect(confirmVerification).not.toHaveBeenCalled();
+  });
+  it.each([403, 419, 429, 503])('não confirma após erro %i', async (status) => {
+    const { page, view, refresh, confirmVerification } = render('ready', true);
+    confirmVerification.mockRejectedValueOnce(new HttpErrorResponse({ status }));
+    await page.confirm();
+    expect(view()).not.toContain('E-mail confirmado');
+    expect(page.problem()?.status).toBe(status);
+    expect(view().includes('Confirmar este e-mail')).toBe(status !== 403);
+    expect(refresh).not.toHaveBeenCalled();
+  });
   it('reconsulta uma conta pendente ao voltar à janela sem repetir o envio', async () => {
     const { f, state, restore, resendVerification, view } = render();
     view();
@@ -107,10 +151,24 @@ describe('verificação do e-mail da conta atual', () => {
   it.each([
     ['invalid', 'Link inválido'],
     ['account-mismatch', 'Confira a conta'],
+    ['ready', 'Confira seu e-mail'],
+    ['rate-limited', 'Muitas tentativas de confirmação'],
+    ['unavailable', 'Confirmação temporariamente indisponível'],
     ['unknown', 'Confira seu e-mail'],
   ])('interpreta apenas avisos públicos %s', (result, text) => {
     const { view } = render(result);
     expect(view()).toContain(text);
+  });
+  it.each(['rate-limited', 'unavailable'])('não reenvia nem confirma pelo retorno %s', (result) => {
+    const { state, view, resendVerification } = render(result);
+    expect(view()).not.toContain('E-mail confirmado');
+    expect(view()).not.toContain('Reenviar confirmação');
+    expect(resendVerification).not.toHaveBeenCalled();
+    state.set({ status: 'authenticated', account: { ...account, email_verified: true } });
+    expect(view()).toContain('E-mail confirmado');
+    state.set({ status: 'guest' });
+    expect(view()).toContain('Entre na sua conta');
+    expect(view()).not.toContain(account.email);
   });
   it('bloqueia requisições concorrentes e respeita Retry-After sem repetir', async () => {
     vi.useFakeTimers();

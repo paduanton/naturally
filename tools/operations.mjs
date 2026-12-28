@@ -51,7 +51,14 @@ for (const file of readdirSync(root, { recursive: true }).filter((f) => f.endsWi
   }
 }
 const linked = Object.values(inventory).filter((v) => !['Navegação', 'Alternativa'].includes(v));
-assert.deepEqual(new Set(linked), clients, 'Check API methods and their inventory entries');
+// Separate opt-in candidate. Never include this binding in the integrated BFF counts.
+const preview = json('contracts/email-preview.json');
+assert(!expected.has(preview.operation), 'Promote the email preview to the primary inventory');
+assert.deepEqual(
+  new Set([...linked, preview.binding]),
+  clients,
+  'Check API methods and their inventory entries',
+);
 console.log(
   expected.size +
     ' operations, ' +

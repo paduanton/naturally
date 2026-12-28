@@ -66,6 +66,9 @@ export class IdentityAccountApi {
   async resendVerification() {
     await this.write('POST', '/auth/email/verification-notification', {});
   }
+  async confirmVerification() {
+    await this.write('POST', '/auth/email/verify', {});
+  }
   async confirmPassword(password: string) {
     await this.write('POST', '/auth/password/confirm', { password });
   }

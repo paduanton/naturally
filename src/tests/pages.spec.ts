@@ -63,6 +63,24 @@ describe('identity pages', () => {
     });
     navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
   });
+  it.each([true, false])(
+    'keeps the email intent after local login with preview enabled = %s',
+    async (enabled) => {
+      Object.assign(TestBed.inject(RUNTIME_CONFIG), { emailVerificationIntent: enabled });
+      Object.assign(TestBed.inject(ActivatedRoute).snapshot, {
+        queryParamMap: convertToParamMap({ intent: 'email-verification', returnUrl: '/account' }),
+      });
+      const fixture = TestBed.createComponent(LoginPage);
+      fixture.detectChanges();
+      expect(fixture.nativeElement.textContent).toContain('conta que recebeu o e-mail');
+      const page = fixture.componentInstance;
+      page.form.setValue({ login: 'ana01', password: 'synthetic' });
+      await page.submit();
+      expect(navigate).toHaveBeenCalledWith(
+        enabled ? '/auth/email-verification?result=ready' : '/auth/email-verification',
+      );
+    },
+  );
   it('login renders accessible native controls and errors for untouched/invalid/remote fields', async () => {
     const fixture = TestBed.createComponent(LoginPage);
     fixture.detectChanges();

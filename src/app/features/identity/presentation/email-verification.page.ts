@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
+import { RUNTIME_CONFIG } from '../../../core/runtime-config';
 import { SessionStore, SessionState } from '../application/session-store';
 import { IdentityAccountApi } from '../data-access/identity-account-api';
 import { ApiProblem, toApiProblem } from '../../../core/api-problem';
@@ -50,12 +51,36 @@ import { OutcomeComponent } from '../../../shared/ui/molecules/outcome.component
           <div class="actions">
             <a natButton routerLink="/recipes">Explorar receitas</a><a routerLink="/account">Minha conta</a>
           </div>
+        } @else if (canConfirm()) {
+          <nat-outcome
+            kind="mail"
+            title="Confirme seu endereço"
+            description="Confira se este é o e-mail da conta que recebeu o link."
+          />
+          <p class="email">{{ session.account.email }}</p>
+          @if (problem(); as error) {
+            <nat-notice [message]="error.message" [reference]="error.correlationId" />
+          }
+          <button natButton (click)="confirm()" [disabled]="busy() || gate.blocked()">
+            Confirmar este e-mail
+          </button>
+        } @else if (hint === 'rate-limited' || hint === 'unavailable') {
+          <nat-outcome
+            [title]="
+              hint === 'rate-limited'
+                ? 'Muitas tentativas de confirmação'
+                : 'Confirmação temporariamente indisponível'
+            "
+            description="Aguarde um pouco e abra o link do e-mail novamente. Você também pode consultar o estado da sua conta."
+          />
+          <p role="status">{{ feedback() }}</p>
+          <button natButton (click)="check()" [disabled]="busy()">Consultar confirmação</button>
         } @else {
           <nat-outcome
-            [kind]="hint === 'invalid' ? 'info' : 'mail'"
-            [title]="hint === 'invalid' ? 'Link inválido ou expirado' : 'Confira seu e-mail'"
+            [kind]="invalid() ? 'info' : 'mail'"
+            [title]="invalid() ? 'Link inválido ou expirado' : 'Confira seu e-mail'"
             [description]="
-              hint === 'invalid'
+              invalid()
                 ? 'Solicite um novo link e abra a mensagem mais recente.'
                 : 'Abra o link de confirmação neste navegador, com sua conta conectada. Ao voltar a esta aba, consultaremos sua conta novamente.'
             "
@@ -95,6 +120,24 @@ export class EmailVerificationPage {
   readonly state = this.session.state;
   // Only advisory messages. Success always requires a verified account in /auth/me.
   readonly hint = inject(ActivatedRoute).snapshot.queryParamMap.get('result');
+  private readonly initial = this.state();
+  private readonly enabled = inject(RUNTIME_CONFIG).emailVerificationIntent === true;
+  private readonly consumed = signal(false);
+  readonly invalid = signal(this.hint === 'invalid');
+  readonly canConfirm = computed(() => {
+    const current = this.state();
+    return (
+      this.enabled &&
+      this.hint === 'ready' &&
+      !this.consumed() &&
+      !this.invalid() &&
+      this.initial.status === 'authenticated' &&
+      current.status === 'authenticated' &&
+      this.initial.account.id === current.account.id &&
+      this.initial.account.email === current.account.email &&
+      !current.account.email_verified
+    );
+  });
   readonly busy = signal(false);
   private readonly result = signal<{ owner: SessionState; text?: string; error?: ApiProblem } | null>(null);
   private readonly current = computed(() => (this.result()?.owner === this.state() ? this.result() : null));
@@ -124,6 +167,25 @@ export class EmailVerificationPage {
           text: 'A confirmação ainda está pendente. Confira também a pasta de spam.',
         });
       }
+    } finally {
+      this.busy.set(false);
+    }
+  }
+  async confirm() {
+    if (!this.canConfirm() || this.busy() || this.gate.blocked()) return;
+    const owner = this.state();
+    this.busy.set(true);
+    this.result.set(null);
+    try {
+      await this.api.confirmVerification();
+      this.consumed.set(true);
+      await this.session.refresh({ notifyTabs: true });
+    } catch (cause) {
+      if (owner !== this.state()) return;
+      const error = toApiProblem(cause);
+      if (error.status === 403) this.invalid.set(true);
+      this.gate.accept(error);
+      this.result.set({ owner, error });
     } finally {
       this.busy.set(false);
     }

@@ -34,6 +34,18 @@ test('consulta e reenvio dependem da conta, mesmo com um resultado forjado na UR
   await expect(page.getByText('E-mail confirmado')).toHaveCount(0);
   await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
   expect({ entry, settled: await auditVerification(page) }).toEqual({ entry: [], settled: [] });
+  for (const [result, title] of [
+    ['rate-limited', 'Muitas tentativas de confirmação'],
+    ['unavailable', 'Confirmação temporariamente indisponível'],
+  ]) {
+    await page.goto('/auth/email-verification?result=' + result);
+    await expect(page.getByText(title, { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Reenviar confirmação' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Consultar confirmação' }).click();
+    await expect(page.getByText(/ainda está pendente/)).toBeVisible();
+  }
+  await page.goto('/auth/email-verification?result=ready');
+  await expect(page.getByText('Confira seu e-mail')).toBeVisible();
   await page.getByRole('button', { name: 'Reenviar confirmação' }).click();
   await expect(page.getByText(/Reenvio solicitado/)).toBeVisible();
   await page.getByRole('button', { name: /Já confirmei/ }).click();

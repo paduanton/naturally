@@ -18,6 +18,10 @@ describe('runtime configuration', () => {
     const parsed = parseRuntimeConfig(config);
     expect(Object.isFrozen(parsed)).toBe(true);
     expect(Object.isFrozen(parsed.socialProviders)).toBe(true);
+    expect(parsed.emailVerificationIntent).toBeUndefined();
+    expect(parseRuntimeConfig({ ...config, emailVerificationIntent: true }).emailVerificationIntent).toBe(
+      true,
+    );
   });
   it.each([
     null,
@@ -26,6 +30,7 @@ describe('runtime configuration', () => {
     { ...config, apiBasePath: 'https://external.test' },
     { ...config, version: '' },
     { ...config, version: 1 },
+    { ...config, emailVerificationIntent: 'true' },
     { ...config, socialProviders: 'google' },
     { ...config, socialProviders: ['unknown'] },
     { ...config, socialProviders: [['google']] },

@@ -7,6 +7,7 @@ import { FieldComponent } from '../../../shared/ui/molecules/field.component';
 import { NoticeComponent } from '../../../shared/ui/molecules/notice.component';
 import { AuthLayoutComponent } from '../../../shared/ui/templates/auth-layout.component';
 import { SessionStore } from '../application/session-store';
+import { RUNTIME_CONFIG } from '../../../core/runtime-config';
 import { safeReturnUrl } from '../domain/account';
 import { RetryGate } from '../../../core/retry-gate';
 import { SocialButtonsComponent } from './social-buttons.component';
@@ -26,7 +27,7 @@ import { unicodeLength } from '../application/unicode-length';
     SocialButtonsComponent,
   ],
   template: `<nat-auth-layout [heading]="unavailable() ? 'Verificar acesso' : 'Que bom ter você aqui'">
-    @if (returnUrl === '/auth/email-verification') {
+    @if (returnUrl.startsWith('/auth/email-verification')) {
       <p>Entre com a conta que recebeu o e-mail para consultar a verificação.</p>
     }
     @if (unavailable()) {
@@ -88,7 +89,9 @@ export class LoginPage {
   private readonly route = inject(ActivatedRoute);
   readonly returnUrl =
     this.route.snapshot.queryParamMap.get('intent') === 'email-verification'
-      ? '/auth/email-verification'
+      ? inject(RUNTIME_CONFIG).emailVerificationIntent
+        ? '/auth/email-verification?result=ready'
+        : '/auth/email-verification'
       : safeReturnUrl(this.route.snapshot.queryParamMap.get('returnUrl'));
   readonly form = inject(FormBuilder).nonNullable.group({
     login: ['', [Validators.required, unicodeLength(0, 255)]],

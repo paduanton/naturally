@@ -175,6 +175,7 @@ describe('IdentityAccountApi', () => {
         { email: 'ana@example.test' },
       ],
       [() => api.resendVerification(), 'POST', '/auth/email/verification-notification', {}],
+      [() => api.confirmVerification(), 'POST', '/auth/email/verify', {}],
       [() => api.confirmPassword('synthetic'), 'POST', '/auth/password/confirm', { password: 'synthetic' }],
       [() => api.changePassword(password), 'PUT', '/auth/password', password],
       [() => api.changePassword(password, true), 'POST', '/auth/password', password],
