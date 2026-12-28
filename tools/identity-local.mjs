@@ -2,8 +2,10 @@ import { strict as assert } from 'node:assert';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve, sep } from 'node:path';
-import { compose, revision, root } from './contracts/identity-revision.mjs';
-import { openApiOperations, laravelOperations } from './contracts/routes.mjs';
+import { createHash } from 'node:crypto';
+import { compose, contract, revision, root } from './contracts/identity-revision.mjs';
+import { openApiOperations, laravelOperations, pathOperations } from './contracts/routes.mjs';
+import { unresolvedReferences } from './contracts/references.mjs';
 
 const action = process.argv[2];
 assert(['prepare', 'check', 'stop'].includes(action), 'Expected prepare, check or stop');
@@ -67,7 +69,7 @@ function snapshot() {
     materialize(file, bytes);
   }
   assert.equal(cursor, batch.length);
-  const expected = new Set(files);
+  const expectedFiles = new Set(files);
   for (const dir of ['runtime', 'docker/runtime']) {
     const base = resolve(root, dir);
     for (const entry of readdirSync(base, { recursive: true, withFileTypes: true })) {
@@ -76,7 +78,7 @@ function snapshot() {
         .slice(root.length + 1)
         .split(sep)
         .join('/');
-      assert(entry.isFile() && expected.has(file), 'Unexpected runtime entry: ' + file);
+      assert(entry.isFile() && expectedFiles.has(file), 'Unexpected runtime entry: ' + file);
     }
   }
   const override = ['init', 'tools', 'dependencies'].map(
@@ -97,15 +99,25 @@ function snapshot() {
       ].join('\n'),
     ),
   );
-  const contract = readFileSync('contracts/identity.openapi.json');
+  const bytes = readFileSync(resolve(root, contract.source));
+  assert.equal(createHash('sha256').update(bytes).digest('hex'), contract.sha256);
+  const document = JSON.parse(bytes);
+  assert.equal(unresolvedReferences(document).length, 0, 'Broken Identity references');
+  const { paths } = document;
+  const expected = openApiOperations('identity.openapi.json');
+  expected.add(contract.operation);
+  assert.deepEqual(pathOperations(paths), expected, 'Unexpected versioned Identity contract');
+  assert(paths['/api/v1/auth/email/verify'].post.responses['204']);
   assert(
-    contract.equals(readFileSync(resolve(root, 'runtime/resources/contracts/identity.openapi.json'))),
-    'Identity snapshot differs from revision',
+    paths['/api/v1/auth/social/{provider}/callback'].get.responses[
+      '303'
+    ].headers.Location.schema.enum.includes('/auth/complete?result=cancelled'),
   );
   console.log(revision, files.length, 'files, Identity snapshot matched');
+  return expected;
 }
 
-function checkRuntime() {
+function checkRuntime(expected) {
   for (const [service, port] of [
     ['api', '8080'],
     ['mailpit', '8025'],
@@ -123,7 +135,7 @@ function checkRuntime() {
     'Runtime Composer dependencies differ from lock',
   );
   const routes = laravelOperations(JSON.parse(api('php', 'artisan', 'route:list', '--json', '--no-ansi')));
-  assert.deepEqual(routes, openApiOperations('identity.openapi.json'), 'Unexpected Identity API routes');
+  assert.deepEqual(routes, expected, 'Unexpected Identity API routes');
   console.log(
     'PHP',
     api('php', '-r', 'echo PHP_VERSION;'),
@@ -137,6 +149,6 @@ function checkRuntime() {
 if (action === 'stop') {
   docker('stop', 'api', 'mailpit', 'redis', 'db');
 } else {
-  snapshot();
-  if (action === 'check') checkRuntime();
+  const expected = snapshot();
+  if (action === 'check') checkRuntime(expected);
 }

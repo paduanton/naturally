@@ -1,8 +1,0 @@
-{
-  "candidate": ".cache/sec24-email-7903f6c6/source",
-  "runtimeSha256": "d3c4a9907e9e37587c8a08f1262738fc989cd51d6a12247715aeb86116d62468",
-  "file": "runtime/resources/contracts/identity.openapi.json",
-  "sha256": "3e23fb52fea41bc427e402a927eafcc5dd50b94a90c86e36312649104862d57a",
-  "operation": "POST /api/v1/auth/email/verify",
-  "binding": "IdentityAccountApi.confirmVerification"
-}

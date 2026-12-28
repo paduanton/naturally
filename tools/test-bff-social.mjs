@@ -9,7 +9,7 @@ import * as versioned from './contracts/identity-revision.mjs';
 const identity = process.argv[2] === '--identity';
 const root = identity ? versioned.root : resolve('.cache/bff-integration');
 const manifest = JSON.parse(readFileSync('contracts/provenance.json', 'utf8'));
-const contracts = manifest.files.filter(({ file }) => !identity || file === 'identity.openapi.json');
+const contracts = identity ? [versioned.contract] : manifest.files;
 assert.equal(contracts.length, identity ? 1 : manifest.files.length);
 for (const { source, sha256 } of contracts) {
   const bytes = readFileSync(resolve(root, source));

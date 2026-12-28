@@ -51,11 +51,11 @@ for (const file of readdirSync(root, { recursive: true }).filter((f) => f.endsWi
   }
 }
 const linked = Object.values(inventory).filter((v) => !['Navegação', 'Alternativa'].includes(v));
-// Separate opt-in candidate. Never include this binding in the integrated BFF counts.
-const preview = json('contracts/email-preview.json');
-assert(!expected.has(preview.operation), 'Promote the email preview to the primary inventory');
+// Versioned Identity is ahead of the integrated candidate.
+const identity = json('contracts/identity-versioned.json');
+assert(!expected.has(identity.operation), 'Promote email verification to the primary inventory');
 assert.deepEqual(
-  new Set([...linked, preview.binding]),
+  new Set([...linked, identity.binding]),
   clients,
   'Check API methods and their inventory entries',
 );

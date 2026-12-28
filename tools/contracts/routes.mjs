@@ -1,8 +1,12 @@
 import { readFileSync } from 'node:fs';
 
 export function openApiOperations(file) {
-  const operations = new Set();
   const { paths } = JSON.parse(readFileSync('contracts/' + file, 'utf8').replace(/^\uFEFF/, ''));
+  return pathOperations(paths);
+}
+
+export function pathOperations(paths) {
+  const operations = new Set();
   for (const [path, methods] of Object.entries(paths)) {
     for (const key of Object.keys(methods)) {
       if (['get', 'post', 'put', 'patch', 'delete'].includes(key))
