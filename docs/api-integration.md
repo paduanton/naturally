@@ -2,12 +2,14 @@
 
 ## Verificação de e-mail e recuperação
 
-### Candidato de e-mail isolado
+### Identity versionado em b880fe6
 
 A configuração pública opcional `emailVerificationIntent` aceita apenas um
 booleano e vem desligada por omissão. O JSON distribuído permanece sem essa
-opção. O teste em `tests/bff-email` habilita a opção somente para aquele
-contexto de navegador. A origem e as respostas HTTP da API são preservadas.
+opção. O Helm aceita `runtime.emailVerificationIntent` como booleano, com
+padrão `false`. Habilitar apenas em um destino com a migração, a intenção
+na sessão e o POST validados. Os testes de Identity habilitam a opção no
+JSON da SPA. A origem e as respostas HTTP da API são preservadas.
 
 | Retorno da navegação do servidor | Comportamento |
 |---|---|
@@ -77,7 +79,7 @@ O usuário precisa reenviar explicitamente depois de uma falha ou de um limite 4
 
 O link assinado continua indo para o BFF. O candidato integrado dos quatro
 contratos e as revisões de Git testadas até `4315d53` devolvem 204 sem tela para
-a sessão correta. A prévia de e-mail descrita acima é separada. Abrir o link
+a sessão correta. Nesses alvos antigos, abrir o link
 como visitante devolveu 401 em JSON. Com outra conta conectada, devolveu 403
 em JSON e ambas permaneceram pendentes. A SPA não recebe essa navegação e
 não deve interceptar nem armazenar a URL assinada. Os
@@ -87,16 +89,37 @@ sem repetir uma escrita. Durante um reenvio limitado por 429, o foco não dispar
 a leitura. A consulta manual permanece disponível. O e-mail de boas-vindas aponta
 para `/auth/login` e não substitui a mensagem com o link assinado.
 A entrada `/auth/login?intent=email-verification` seleciona um destino interno fixo.
-Depois do login, se ainda estiver pendente, a pessoa deve abrir novamente o link
-da mensagem no navegador autenticado. Não há armazenamento nem reapresentação da prova.
-Os avisos opcionais `invalid` e `account-mismatch` são propostas de interface.
-Nenhum valor de `result` autentica ou altera o e-mail. Confirmar nomes, comportamento
-de redirecionamento e retomada com a equipe do BFF antes de considerar o fluxo automático.
+Em `b880fe6`, a navegação retorna 303. A intenção sobrevive à rotação de
+sessão no login local. Um reenvio invalida a intenção anterior. A pessoa
+deve abrir o link mais recente e confirmar o endereço explicitamente.
+Nenhum valor de `result` autentica ou altera o e-mail.
 
 Recuperação e restauração consomem os fragmentos em memória e limpam o histórico.
 O formulário confirma apenas a aceitação do pedido. Uma conclusão bem-sucedida
-orienta novo login. O fluxo OAuth continua dependente dos aplicativos registrados
-e da decisão do BFF sobre o retorno de erros de callback.
+orienta novo login.
+
+### OAuth no navegador
+
+Em `b880fe6`, o callback de navegação com falha responde 303 para
+`/auth/complete` ou, no cancelamento do vínculo ou da confirmação,
+`/settings/security`. O cliente reconhece `cancelled`, `conflict`, `invalid`,
+`reauthentication-required`, `rate-limited` e `unavailable`. Um valor desconhecido
+ou repetido vira `invalid`. Nenhum texto vindo do provedor é exibido.
+
+O popup comunica apenas o tipo do evento e, na falha, o código público.
+A janela principal valida origem e janela emissora, encerra a tentativa
+sem publicar sucesso nem concluir vínculo ou reautenticação. Quem volta
+na mesma aba pode retomar o login ou rever os métodos da conta ativa.
+Sucesso continua exigindo consulta ao BFF. Os aplicativos reais e os
+callbacks HTTPS precisam ser homologados separadamente.
+
+O mock padrão preserva o comportamento integrado anterior. Para os cenários
+de Identity novo, envie `x-mock-identity: versioned` em um contexto isolado.
+Após o reenvio, o controle local `POST /__mock/identity/open-verification`
+com sessão, XSRF e `{}` prepara a última entrega da sessão sintética.
+O POST de confirmação exige essa intenção atual e não expirada. Este controle
+existe só no mock. Assinatura, navegação e rotação da sessão visitante são
+testadas diretamente com o BFF e Mailpit.
 
 Ao editar o perfil ou concluir uma confirmação ou vínculo social, consulte novamente
 `/auth/me` mantendo o formulário montado durante a leitura. No popup de segurança,

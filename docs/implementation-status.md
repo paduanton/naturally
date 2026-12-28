@@ -1,5 +1,61 @@
 # Naturally — estado da modernização
 
+## Etapa 8 · Identity e retornos do navegador · 28/12/2026 (America/Sao_Paulo)
+
+Base do frontend `master` em `8e4151e`. [C85–C87](https://github.com/paduanton/naturally/actions/runs/52293458673)
+foram enviados com CI aprovado. C88–C93 foram autorizados para commit e push
+em `master`. O plano da raiz permanece ignorado. Nenhum deploy.
+
+O ramo remoto do servidor e seu Git local apontam para `b880fe6`. A
+[revisão de Identity](../contracts/identity-versioned.json) inclui a confirmação
+de e-mail e seis resultados públicos de falha OAuth. A versão integrada dos
+quatro contratos continua separada em [proveniência](../contracts/provenance.json).
+Não houve escrita no repositório do servidor.
+
+| Lote aprovado | Escopo |
+|---|---|
+| C88 | Fixar o Identity versionado, conferir suas operações e retirar a cópia de prévia de e-mail. |
+| C89 | Interpretar falhas OAuth, proteger a confirmação no popup e orientar a recuperação na mesma aba. |
+| C90 | Isolar a simulação da nova revisão e testar os dois comportamentos de callback. |
+| C91 | Validar e-mail e OAuth em Chromium, consolidar as três suítes de Identity e recusar evidência incompleta. |
+| C92 | Expor a configuração opcional no Helm, verificar os retornos no Nginx e documentar estados no Storybook. |
+| C93 | Registrar evidências, contratos divergentes e pendências por destino. |
+
+### Evidência local · Windows, Node 26.15.0
+
+- `node tools/identity-local.mjs check` conferiu 468 arquivos, 101 pacotes
+  Composer e 39 rotas. [Validação do BFF](bff-validation.md) com 10 jornadas
+  de conta e sessão, quatro de e-mail e três de OAuth. As 37 chamadas diretas
+  tiveram 2xx. As duas navegações foram verificadas pelo destino e status.
+  Socialite executou com transporte simulado. Nenhum provedor externo foi usado.
+- `npm run test:mock` passou 21/21. `npm run test:e2e` passou 26/26 e
+  `npm run test:browsers` passou 42/42, incluindo cancelamento em popup
+  e na mesma aba. Cada navegador observou 44/80 chamadas diretas contra mock.
+  A contagem principal permanece em 86 operações, 73 OpenAPI e 13 provisórias.
+- `npm run test:coverage` passou 392/392 com 99,46% em linhas, 98,80% em
+  instruções, 99,39% em funções e 97% em ramificações. Os 57 arquivos passaram
+  individualmente. O primeiro teste de recuperação misturava duas sessões em
+  uma fixture. A rodada final usou sessões independentes.
+- `npm run contracts:check` passou após incluir a terceira suíte na prova
+  de completude. `npm run build-storybook` e `npm run test:stories` renderizaram
+  67/67 stories. As três novas foram conferidas em 390 e 1280 px no Chromium.
+  O Helm renderizou as duas opções booleanas e rejeitou a string equivalente.
+- Build Angular, tipagem, lint, formatação e catálogo (30/30) aprovados.
+  `npm run test:visual` passou 2/2 sem atualizar referências.
+  `node infra/tests/container-smoke.mjs naturally:test --local-bundle` aprovou
+  os deep links e a separação da API, inclusive o POST de e-mail. O teste
+  usou o build local montado em leitura e não publicou imagem.
+
+O mapa de revisão dos 39 arquivos está em
+`.cache/revisao-commits/proposta-C88-C93.csv`. Logs locais em `.cache`:
+`identity89.log`, `email88.log`, `social93.log`, `cov93.log`, `chromium91.log`,
+`browsers91.log`, `visual93.log` e `story-ui93.log`. A pilha foi parada.
+
+O próximo passo após o CI é comparar o pacote integrado do BFF
+com o manifesto antes de mudar o destino ou habilitar o POST por ambiente.
+Sem confirmação dos contratos implantados, dos aplicativos OAuth reais e
+do AKS. Ver [lacunas](backend-gaps.md) para responsabilidades e bloqueios.
+
 ## Etapa 8 · correções C85–C87 de 28/12/2026
 
 Base `6e30ff3` em `master` após o envio de C75–C84. As duas tentativas da

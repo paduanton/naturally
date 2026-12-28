@@ -1,5 +1,25 @@
 # Lacunas e propostas para o BFF
 
+## Conferência de 28/12/2026 · após C87
+
+O Git local e o ramo remoto `feature/modernize-naturally` coincidem em
+`b880fe6c0cba7806c41b96338fc83615ed6b2c0e`. Os workflows
+[Runtime](https://github.com/paduanton/naturally-server/actions/runs/52303113990)
+e [Quality](https://github.com/paduanton/naturally-server/actions/runs/52303114028)
+passaram. A versão implantada permanece desconhecida.
+
+| Prioridade | Situação atual | Evidência e ação |
+|---|---|---|
+| P1 · e-mail | Resolvido no ramo por `7d06f9e` | `Identity/Http/VerifyEmail.php`, `BrowserEmailVerificationTest`, migração de revisão de e-mail e quatro jornadas com Mailpit. Habilitar a opção somente no destino validado. |
+| P1 · OAuth | Resolvido no ramo por `b880fe6` | `BrowserJourney.php`, `OAuthController.php`, `BrowserOAuthTest::testCancelledBrowserCallbackReturnsToTheApplication` e `testCancelledLinkReturnsToSettingsWithoutChangingTheAccount`. Cancelamento de login e vínculo validado com Socialite e transporte simulado. |
+| P0 · revisão integrada | Aberta | O HEAD inclui só Identity, com 39 operações. Faltam Recipes, Media e Community Reads. A árvore local tem Identity divergente, Media sem os três endpoints de PDF e nenhum Community Reads. A revisão integrada anterior mantém os quatro hashes e as 13 operações provisórias. Fornecer revisão única com contratos, rotas e testes de comunidade. |
+| P1 · projeções e publicação | Aberta no candidato integrado | Sem evidência de capacidades de autenticação em `me`, miniaturas na listagem, estado pessoal agregado ou publicação transacional. Manter leitura de mídia separada, autoridade do servidor e gravação por etapas. |
+| P2 · PDF e cache | Sem mudança verificada | Manter consulta de estado, recuperação operacional e respostas privadas sem persistência no navegador. |
+
+A [validação local](bff-validation.md) separa as 39 operações de Identity
+do conjunto de 86 operações. Uma operação nova e duas navegações alteradas
+não substituem os outros contratos. Os registros abaixo são históricos.
+
 ## Conferência de 24/12/2026 · após C74
 
 O remoto `feature/modernize-naturally` e o HEAD local passaram de

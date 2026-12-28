@@ -1,48 +1,54 @@
 # Validação local do BFF
 
-## Revisão de 24/12/2026 · Identity e confirmação por e-mail
+## Identity versionado · b880fe6 · 28/12/2026
 
-O comando `node tools/identity-local.mjs prepare` agora extrai o Git
-`cf6d8ea`. Para reproduzir a preparação inicial abaixo, substitua o sufixo
-`10055ab` por `cf6d8ea` nos caminhos e no nome do Compose. Em uma cópia
-existente, use `check` com os serviços em execução. A conferência exige
-465 arquivos do Git, 101 pacotes do lockfile, PHP 8.5.13 e 38 rotas da API.
-O resumo da execução está em [estado da implementação](implementation-status.md).
-
-O PHP da API isolada usa OPcache no processo de desenvolvimento para evitar
-reler os arquivos do volume montado a cada chamada. A verificação automática
-de alteração dos arquivos está desligada apenas no snapshot imutável de
-teste. Prepare outra cópia e recrie o contêiner quando mudar de revisão.
-Não reutilize o arquivo de sobreposição em um checkout editável.
-
-### Candidato separado para confirmação por e-mail
-
-Requer a preparação do Identity acima. Encerre o Identity antes de reutilizar
-as portas 8080 e 8025. Mantenha os volumes. O script confere o SHA-256 dos
-458 arquivos fora de `vendor`, o contrato do candidato e a igualdade do
-lockfile. Copia o runtime para o frontend, usa configuração local na origem
-4200 e monta a dependência Composer verificada em leitura. O projeto abaixo
-tem banco, segredos de teste, sessões, cache e caixa postal próprios.
+O [manifesto próprio](../contracts/identity-versioned.json) fixa o commit e
+o SHA-256 do OpenAPI. O script recusa alterações inesperadas nos arquivos
+extraídos, nas referências do contrato, nas operações, nos pacotes instalados
+e nas rotas do Laravel. Os dados de teste residem em volumes exclusivos do
+frontend. Pré-requisitos locais incluem o Git do servidor, a imagem PHP 8.5.13
+de desenvolvimento, imagens do Compose, Node da `.nvmrc` e Chromium.
+Reserve as portas 4200, 8080, 8025 e 8091.
 
 ```powershell
 $env:COMPOSE_DISABLE_ENV_FILE = 'true'
-$review = '.cache/email-preview-d3c4a990'
-$preview = @('-p','naturally-frontend-email-d3c4a990','-f',"$review/compose.modern.yml",'-f',"$review/local-runtime.yml",'-f',"$review/preview.json")
-# Somente na primeira preparação
-node tools/email-preview.mjs prepare
-docker compose @preview run --rm --no-deps --pull never init
-# Em cada execução
-docker compose @preview up --wait --wait-timeout 220 --no-build --pull never db redis mailpit
-docker compose @preview run --rm --no-deps --pull never tools php artisan migrate --no-interaction --no-ansi
-docker compose @preview up --no-deps --wait --wait-timeout 120 --no-build --pull never api
-node node_modules/@playwright/test/cli.js test -c playwright.email.config.ts
-docker compose @preview stop api mailpit redis db
+$root = '.cache/identity-b880fe6'
+$identity = @('-p','naturally-frontend-identity-b880fe6','-f',"$root/compose.modern.yml",'-f',"$root/local-runtime.yml")
+# Primeira preparação. O diretório de destino deve estar ausente.
+node tools/identity-local.mjs prepare
+docker compose @identity run --rm --no-deps --pull never init
+docker compose @identity run --rm --no-deps --pull never dependencies composer install --no-dev --no-plugins --no-scripts --no-interaction --prefer-dist --no-progress
+# A cada execução, com os volumes desse projeto.
+docker compose @identity up --wait --wait-timeout 220 --no-build --pull never db redis mailpit
+docker compose @identity run --rm --no-deps --pull never tools php artisan migrate --no-interaction --no-ansi
+docker compose @identity up --no-deps --wait --wait-timeout 120 --no-build --pull never api
+npm run test:e2e:identity
+node tools/identity-local.mjs stop
 ```
 
-O teste usa contas sintéticas e Mailpit. A única interceptação é do JSON
-público para ativar a opção da SPA. Os testes do Identity versionado continuam
-exigindo o comportamento anterior do link assinado. Mantenha separados os
-resultados e inventários até que o destino tenha uma revisão integrada.
+Em 28/12, os pacotes foram copiados de um volume Composer local montado em
+leitura. A instalação com rede desabilitada descartou os pacotes de dev e
+o script conferiu os 101 pacotes restantes com o lockfile. OPcache está
+habilitado apenas na cópia imutável. A revisão tinha 468 arquivos e 39 rotas.
+
+As três suítes foram executadas em comandos separados. Passaram 10/10 em
+`playwright.identity.config.ts`, 4/4 em `playwright.email.config.ts` e 3/3
+em `node tools/test-bff-social.mjs --identity --timeout 240000`. O limite
+por jornada da primeira suíte foi 240 s. O endpoint de confirmação respondeu
+204 após o clique e 403 para intenção ausente ou substituída. O callback de
+cancelamento do Facebook simulado retornou 303 sem credenciais na URL de
+destino. O teste observou o fechamento do popup e a sessão visitante preservada.
+Com a conta ativa, cancelar o vínculo retornou a `/settings/security` com
+o resultado público de cancelamento. A recarga manteve o Google e não criou
+vínculo com o Facebook. O vínculo solicitado depois foi concluído. A suíte
+social foi repetida sem recarga automática do servidor Angular.
+
+`node tools/observed-operations.mjs --identity` reuniu 37/37 chamadas diretas
+com 2xx. O GET assinado e o callback OAuth são navegações verificadas por
+status e destino nos testes. O candidato integrado anterior continua com outro
+SHA de Identity, portanto mantém suas expectativas de 204 e erros JSON.
+
+## Histórico de 24/12/2026 · prévia de e-mail retirada
 
 Em 24/12, a prévia `d3c4a990` passou nas três jornadas. Nas duas positivas,
 o navegador recebeu 303 com destino fixo, `no-store` e `no-referrer`. Nenhuma
@@ -197,8 +203,9 @@ conta. `tests/e2e/registration.ts` agora espaça os envios em um único worker
 antes do clique. O teste exige 201 sem reenvio. Aguarde o fim da janela se
 outra execução acabou de usar o mesmo ambiente.
 
-O relatório `npm run contracts:observed -- --identity` usa exclusivamente
-`test-results/identity` e `test-results/identity-social`. Rejeita suítes com
+Naquela revisão, o relatório `npm run contracts:observed -- --identity` usava exclusivamente
+`test-results/identity` e `test-results/identity-social`. A partir de
+`b880fe6`, exige também `test-results/identity-email`. Rejeita suítes com
 falha, alvos trocados, operações fora do documento e chamadas diretas sem
 evidência 2xx na união. As duas navegações são verificadas nos próprios testes.
 O callback 303 fica fora da contagem de 2xx. Os relatórios guardam os padrões
