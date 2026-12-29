@@ -46,7 +46,14 @@ async function handleIdentityExtra({ req, res, url, body, session, context, send
   const fail = (status, code, errors) => { problem(status, code, errors); return true; };
   const ok = (status, data) => { send(status, data); return true; };
   const recent = () => user && session.confirmedAt && Date.now() - session.confirmedAt < 900000;
-  const revoke = () => { for (const [key, item] of context.sessions) if (item.userId === session.userId) context.sessions.delete(key); rotate(); };
+  const clearProofs = (id) => {
+    for (const [key, item] of extra.proofs) if (item.userId === id) extra.proofs.delete(key);
+  };
+  const revoke = () => {
+    clearProofs(session.userId);
+    for (const [key, item] of context.sessions) if (item.userId === session.userId) context.sessions.delete(key);
+    rotate();
+  };
   const check = (name) => valid(name, body);
   const page = (data) => {
     const current = Number(url.searchParams.get('page') || 1), perPage = Number(url.searchParams.get('per_page') || 20);
@@ -71,27 +78,39 @@ async function handleIdentityExtra({ req, res, url, body, session, context, send
   if (callback && method === 'GET') {
     const state = url.searchParams.get('state'), flow = extra.oauth.get(state); extra.oauth.delete(state);
     const validFlow = flow && flow.session === session && flow.provider === callback[1] && flow.expires >= Date.now();
-    if (!validFlow || url.searchParams.has('error') || !url.searchParams.get('code')) {
-      if (!versioned || req.headers['sec-fetch-mode'] !== 'navigate' || req.headers['sec-fetch-dest'] !== 'document') return fail(401, 'oauth_denied');
-      const cancelled = validFlow && url.searchParams.get('error') === 'access_denied' && !url.searchParams.has('code');
+    const rejectCallback = (status, code, cancelled = false) => {
+      if (!versioned || req.headers['sec-fetch-mode'] !== 'navigate' || req.headers['sec-fetch-dest'] !== 'document') return fail(status, code);
       const destination = cancelled && ['link','confirm'].includes(flow.purpose) ? '/settings/security' : '/auth/complete';
       res.setHeader('Referrer-Policy', 'no-referrer');
-      res.setHeader('Location', destination + '?result=' + (cancelled ? 'cancelled' : 'invalid'));
+      res.setHeader('Location', destination + '?result=' + (cancelled ? 'cancelled' : status === 409 ? 'conflict' : 'invalid'));
       return ok(303);
+    };
+    if (!validFlow || url.searchParams.has('error') || !url.searchParams.get('code')) {
+      const cancelled = validFlow && url.searchParams.get('error') === 'access_denied' && !url.searchParams.has('code');
+      return rejectCallback(401, 'oauth_denied', cancelled);
     }
     const provider = callback[1]; const existing = [...context.users.values()].find((entry) => (entry.socialAccounts || []).some((account) => account.provider === provider && account.subject === 'mock-subject'));
     let destination = '/auth/complete';
-    if (flow.purpose === 'confirm') { session.confirmedAt = Date.now(); destination = '/settings/security'; }
+    if (flow.purpose === 'confirm') {
+      if (!user || existing !== user) return rejectCallback(401, 'oauth_denied');
+      session.confirmedAt = Date.now();
+      session.confirmedProvider = provider;
+      destination = '/settings/security';
+    }
     else if (flow.purpose === 'link') {
-      if (existing && existing !== user) return fail(409, 'social_conflict');
+      if (existing && existing !== user) return rejectCallback(409, 'social_conflict');
       user.socialAccounts ??= [];
       if (!user.socialAccounts.some((entry) => entry.provider === provider)) user.socialAccounts.push({ id: extra.nextSocial++, provider, linked_at: new Date().toISOString(), subject: 'mock-subject' });
       destination = '/settings/security';
     } else if (existing) {
-      if (existing.deleted && flow.purpose !== 'restore') return fail(409, 'account_deleted');
-      existing.deleted = false; rotate(existing.account.id);
+      if (flow.purpose === 'restore') {
+        if (!existing.deleted || existing.digest) return rejectCallback(409, 'restoration_unavailable');
+        clearProofs(existing.account.id);
+        existing.deleted = false;
+      } else if (existing.deleted) return rejectCallback(409, 'account_deleted');
+      rotate(existing.account.id);
     } else {
-      if (flow.purpose === 'restore') return fail(409, 'restoration_unavailable');
+      if (flow.purpose === 'restore') return rejectCallback(401, 'oauth_denied');
       session.pendingSocial = { provider, email: provider === 'x' ? null : `${provider}@example.test`, email_verified: provider === 'google', subject: 'mock-subject' };
       destination = '/auth/social/complete';
     }
@@ -123,21 +142,32 @@ async function handleIdentityExtra({ req, res, url, body, session, context, send
   }
   if (['/api/v1/auth/password/recovery','/api/v1/auth/account/restoration'].includes(path) && method === 'POST') {
     if (user) return fail(409, 'guest_required'); if (!check('Recovery')) return fail(422, 'validation');
-    const account = [...context.users.values()].find((entry) => entry.account.email === body.email), restoring = path.endsWith('/restoration');
-    if (account && Boolean(account.deleted) === restoring) { const token = random(); const kind = restoring ? 'restoration' : 'recovery'; extra.proofs.set(token, { kind, email: body.email, userId: account.account.id, expires: Date.now() + 900000 }); extra.mailbox.push({ kind, email: body.email, token, session }); }
+    const email = body.email.toLowerCase();
+    const account = [...context.users.values()].find((entry) => entry.account.email.toLowerCase() === email);
+    const restoring = path.endsWith('/restoration');
+    if (account?.digest && Boolean(account.deleted) === restoring) {
+      const token = random(), kind = restoring ? 'restoration' : 'recovery';
+      extra.proofs.set(token, { kind, email, userId: account.account.id, expires: Date.now() + 900000 });
+      extra.mailbox.push({ kind, email, token, session });
+    }
     return ok(202);
   }
   if (['/api/v1/auth/password/reset','/api/v1/auth/account/restore'].includes(path) && method === 'POST') {
     if (user) return fail(409, 'guest_required'); const kind = path.endsWith('/restore') ? 'restoration' : 'recovery', proof = extra.proofs.get(body.token);
-    if (!check('Reset') || !samePassword(body) || !proof || proof.kind !== kind || proof.email !== body.email || proof.expires < Date.now()) return fail(422, 'invalid_proof');
-    extra.proofs.delete(body.token); const owner = context.users.get(proof.userId); owner.salt = random(); owner.digest = scryptSync(body.password, owner.salt, 32); owner.deleted = false;
+    const owner = context.users.get(proof?.userId);
+    if (!check('Reset') || !samePassword(body) || !proof || proof.kind !== kind ||
+        proof.email !== body.email.toLowerCase() || proof.expires <= Date.now() ||
+        !owner?.digest || owner.account.email.toLowerCase() !== proof.email ||
+        Boolean(owner.deleted) !== (kind === 'restoration')) return fail(422, 'invalid_proof');
+    clearProofs(proof.userId);
+    owner.salt = random(); owner.digest = scryptSync(body.password, owner.salt, 32); owner.deleted = false;
     for (const [key, item] of context.sessions) if (item.userId === proof.userId) context.sessions.delete(key); rotate(); return ok(204);
   }
   if (!user || user.deleted) return fail(401, 'unauthenticated');
   user.phones ??= []; user.socialAccounts ??= [];
   if (path === '/api/v1/auth/password/confirm' && method === 'POST') {
     if (!check('Confirmation') || !user.digest || !timingSafeEqual(scryptSync(body.password, user.salt, 32), user.digest)) return fail(422, 'invalid_credentials');
-    session.confirmedAt = Date.now(); return ok(204);
+    session.confirmedAt = Date.now(); delete session.confirmedProvider; return ok(204);
   }
   if (path === '/api/v1/auth/email/verification-notification' && method === 'POST') {
     if (!empty(body)) return fail(422, 'validation');
@@ -155,7 +185,11 @@ async function handleIdentityExtra({ req, res, url, body, session, context, send
   if (path === '/api/v1/users/me/phones' && method === 'GET') return ok(200, { data: user.phones });
   if (!recent()) return fail(423, 'confirmation_required');
   if (path === '/api/v1/auth/password' && ['POST','PUT'].includes(method)) {
-    if (!check('PasswordChange') || !samePassword(body) || (method === 'POST' && user.digest)) return fail(422, 'password_unavailable');
+    if (!check('PasswordChange') || !samePassword(body)) return fail(422, 'password_unavailable');
+    if (method === 'POST') {
+      if (!user.socialAccounts.some((entry) => entry.provider === session.confirmedProvider)) return fail(401, 'unauthenticated');
+      if (user.digest || !user.account.email_verified) return fail(409, 'password_unavailable');
+    }
     user.salt = random(); user.digest = scryptSync(body.password, user.salt, 32); revoke(); return ok(204);
   }
   if (path === '/api/v1/users/me/email' && method === 'PUT') {

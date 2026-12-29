@@ -90,7 +90,7 @@ async function handleContent({ req, res, url, body, session, context, send, prob
   const actor = session?.userId ? context.users.get(session.userId)?.account : null;
   const people = [
     ...state.people,
-    ...[...context.users.values()].map((user) => ({
+    ...[...context.users.values()].filter((user) => !user.deleted).map((user) => ({
       id: user.account.id,
       name: user.account.name,
       username: user.account.username,

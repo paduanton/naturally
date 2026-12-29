@@ -90,7 +90,7 @@ function createMock({ origin = 'http://localhost:4200' } = {}) {
       if (writing && (!session || req.headers['x-xsrf-token'] !== session.csrf)) return problem(419, 'csrf_mismatch');
       if (req.method === 'GET' && url.pathname === '/api/v1/auth/me') {
         const user = session && context.users.get(session.userId);
-        if (!user) return problem(401, 'unauthenticated');
+        if (!user || user.deleted) return problem(401, 'unauthenticated');
         const result = { data: user.account };
         if (!validateAccount(result)) throw new Error('Mock account violates contract');
         return send(200, result);
@@ -108,8 +108,8 @@ function createMock({ origin = 'http://localhost:4200' } = {}) {
         if (!validateLogin(body) || Object.keys(body).some((key) => !['login', 'email', 'password'].includes(key))) return problem(422, 'validation', { login: ['Invalid credentials.'] });
         const identifier = (body.login || body.email).toLowerCase();
         const user = [...context.users.values()].find((item) => item.account.username.toLowerCase() === identifier || item.account.email.toLowerCase() === identifier);
-        const digest = scryptSync(body.password, user ? user.salt : 'synthetic-comparison', 32);
-        if (!user || !user.digest || !timingSafeEqual(digest, user.digest)) return problem(422, 'validation', { login: ['Invalid credentials.'] });
+        const digest = scryptSync(body.password, user?.salt ?? 'synthetic-comparison', 32);
+        if (!user?.digest || user.deleted || !timingSafeEqual(digest, user.digest)) return problem(422, 'validation', { login: ['Invalid credentials.'] });
         rotate(user.account.id); return send(204);
       }
       if (req.method === 'POST' && url.pathname === '/api/v1/auth/logout') {

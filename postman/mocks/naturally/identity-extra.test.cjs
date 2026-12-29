@@ -12,13 +12,14 @@ before(async () => {
 });
 after(async () => { server.closeAllConnections(); await new Promise((resolve) => server.close(resolve)); });
 
-function browser(versioned = false) {
-  const context = randomUUID(), cookies = {};
-  return async (path, method = 'GET', body = {}) => new Promise((resolve, reject) => {
+function browser(versioned = false, context = randomUUID()) {
+  const cookies = {};
+  return async (path, method = 'GET', body = {}, headers = {}) => new Promise((resolve, reject) => {
     const payload = method === 'GET' ? undefined : JSON.stringify(body);
     const request = http.request({ hostname: '127.0.0.1', port, path, method, headers: {
       Host: 'localhost:4200', Origin: 'http://localhost:4200', 'x-mock-session': context,
       ...(versioned ? { 'x-mock-identity': 'versioned' } : {}),
+      ...headers,
       Cookie: Object.entries(cookies).map(([key, value]) => `${key}=${value}`).join('; '),
       'Content-Type': 'application/json', 'X-XSRF-TOKEN': decodeURIComponent(cookies['XSRF-TOKEN'] || ''),
       ...(payload ? { 'Content-Length': Buffer.byteLength(payload) } : {}),
@@ -33,8 +34,8 @@ function browser(versioned = false) {
     request.on('error', reject); request.end(payload);
   });
 }
-async function account(versioned = false) {
-  const request = browser(versioned), password = randomUUID();
+async function account(versioned = false, context) {
+  const request = browser(versioned, context), password = randomUUID();
   await request('/api/v1/auth/csrf-cookie');
   assert.equal((await request('/api/v1/auth/register', 'POST', { name: 'Pessoa sintética', username: 'cozinha01', email: 'pessoa@example.test', password, password_confirmation: password })).status, 201);
   return { request, password };
@@ -68,6 +69,32 @@ async function authorize(request, provider, purpose = 'authorization') {
   return new URL(response.body.data.authorization_url).searchParams.get('state');
 }
 async function callback(request, provider, state) { return request(`/api/v1/auth/social/${provider}/callback?state=${state}&code=synthetic-code`); }
+
+test('mock: social restoration never replaces mail recovery on an account with a password', async () => {
+  const { request, password } = await account(true);
+  await request('/api/v1/auth/password/confirm', 'POST', { password });
+  const link = await request('/api/v1/users/me/social-accounts/google/authorization', 'POST');
+  const state = new URL(link.body.data.authorization_url).searchParams.get('state');
+  assert.equal((await callback(request, 'google', state)).status, 303);
+  assert.equal((await request('/api/v1/users/me', 'DELETE')).status, 204);
+  const restore = () => authorize(request, 'google', 'restoration');
+  assert.equal((await callback(request, 'google', await restore())).status, 409);
+  const navigation = await request('/api/v1/auth/social/google/callback?code=synthetic-code&state=' + await restore(),
+    'GET', {}, { 'Sec-Fetch-Mode': 'navigate', 'Sec-Fetch-Dest': 'document' });
+  assert.equal(navigation.status, 303);
+  assert.equal(navigation.location, '/auth/complete?result=conflict');
+  assert.equal((await callback(request, 'facebook', await authorize(request, 'facebook', 'restoration'))).status, 401);
+  assert.equal((await request('/api/v1/auth/me')).status, 401);
+});
+
+test('mock: first password cannot replace local credentials after a password confirmation', async () => {
+  const { request, password } = await account();
+  const next = randomUUID(), body = { password: next, password_confirmation: next };
+  assert.equal((await request('/api/v1/auth/password', 'POST', body)).status, 423);
+  await request('/api/v1/auth/password/confirm', 'POST', { password });
+  assert.equal((await request('/api/v1/auth/password', 'POST', body)).status, 401);
+  assert.equal((await request('/api/v1/auth/password/confirm', 'POST', { password })).status, 204);
+});
 
 test('mock: sensitive changes require recent confirmation and revoke the session after password change', async () => {
   const { request, password } = await account();
@@ -112,6 +139,35 @@ test('mock: social enrollment needs mailbox proof and protects the last method o
   const links = (await request('/api/v1/users/me/social-accounts')).body.data;
   assert.equal((await request(`/api/v1/users/me/social-accounts/${links[0].id}`, 'DELETE')).status, 409);
   assert.equal((await request('/api/v1/auth/me')).body.data.email, input.email);
+  await request('/api/v1/auth/logout', 'POST');
+  assert.equal((await request('/api/v1/auth/login', 'POST', { login: input.email, password: randomUUID() })).status, 422);
+  assert.equal((await request('/api/v1/auth/password/recovery', 'POST', { email: input.email })).status, 202);
+  assert.deepEqual((await request('/__mock/identity/mailbox')).body.data, []);
+});
+
+test('mock: deleting an account invalidates login, public profile and outstanding recovery', async () => {
+  const context = randomUUID(), guest = browser(false, context);
+  const { request, password } = await account(false, context);
+  const email = 'pessoa@example.test';
+  await guest('/api/v1/auth/csrf-cookie');
+  await guest('/api/v1/auth/password/recovery', 'POST', { email });
+  const [old] = (await guest('/__mock/identity/mailbox')).body.data;
+  await request('/api/v1/auth/password/confirm', 'POST', { password });
+  assert.equal((await request('/api/v1/users/me', 'DELETE')).status, 204);
+  assert.equal((await guest('/api/v1/users/cozinha01')).status, 404);
+  assert.equal((await guest('/api/v1/auth/login', 'POST', { login: email, password })).status, 422);
+  const next = randomUUID();
+  const reset = { email, token: old.token, password: next, password_confirmation: next };
+  assert.equal((await guest('/api/v1/auth/password/reset', 'POST', reset)).status, 422);
+  assert.equal((await guest('/api/v1/auth/account/restore', 'POST', reset)).status, 422);
+  assert.equal((await guest('/api/v1/auth/account/restoration', 'POST', { email })).status, 202);
+  const proof = (await guest('/__mock/identity/mailbox')).body.data.find((entry) => entry.kind === 'restoration');
+  const restore = { ...reset, token: proof.token };
+  assert.equal((await guest('/api/v1/auth/account/restore', 'POST', restore)).status, 204);
+  assert.equal((await guest('/api/v1/auth/me')).status, 401);
+  assert.equal((await guest('/api/v1/auth/account/restore', 'POST', restore)).status, 422);
+  assert.equal((await guest('/api/v1/auth/password/reset', 'POST', reset)).status, 422);
+  assert.equal((await guest('/api/v1/auth/login', 'POST', { login: email, password: next })).status, 204);
 });
 
 test('mock: phone contacts enforce mobile format, main-contact and two-contact limits', async () => {
