@@ -10,6 +10,13 @@ if (!stories.length) throw new Error('The built Storybook contains no stories');
 const failed = [];
 const interactions = new Map([
   [
+    'recipes-pages-detail--recipes-only',
+    async (root) => {
+      await expect(root.getByRole('heading', { name: 'Ingredientes' })).toBeVisible();
+      await expect(root.locator('nat-image-gallery,nat-pdf-export,nat-recipe-community')).toHaveCount(0);
+    },
+  ],
+  [
     'identity-organisms-accountform--default',
     async (root) => {
       await root.getByRole('button', { name: 'Salvar perfil' }).press('Enter');
