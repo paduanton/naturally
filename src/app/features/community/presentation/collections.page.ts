@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, effect, inject, signal } from '@angular/core';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink, RouterLinkActive } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { HttpErrorResponse } from '@angular/common/http';
 import { catchError, from, map, mergeMap, of, Subscription, switchMap, toArray, defer } from 'rxjs';
@@ -7,41 +7,41 @@ import { CommunityApi } from '../data-access/community-api';
 import { SessionStore } from '../../identity/application/session-store';
 import { RecipeApi } from '../../recipes/data-access/recipe-api';
 import { Recipe } from '../../recipes/domain/recipe';
-import { RecipeCardComponent } from '../../recipes/presentation/recipe-card.component';
+import { RecipeGridComponent } from '../../recipes/presentation/recipe-grid.component';
 import { ButtonDirective } from '../../../shared/ui/atoms/button.directive';
 import { NoticeComponent } from '../../../shared/ui/molecules/notice.component';
 import { toApiProblem } from '../../../core/api-problem';
 @Component({
   selector: 'nat-collections-page',
-  imports: [RouterLink, RecipeCardComponent, ButtonDirective, NoticeComponent],
+  imports: [RouterLink, RouterLinkActive, RecipeGridComponent, ButtonDirective, NoticeComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `<section class="collection">
     <p class="eyebrow">PARA VOLTAR À MESA</p>
     <h1>{{ mode === 'favorites' ? 'Suas receitas salvas' : titles[mode] }}</h1>
     <nav aria-label="Coleções">
-      <a routerLink="/favorites">Meus favoritos</a><a routerLink="/rankings/likes">Mais curtidas</a
-      ><a routerLink="/rankings/ratings">Melhor avaliadas</a
-      ><a routerLink="/rankings/downloads">Mais baixadas</a>
+      <a routerLink="/favorites" routerLinkActive="selected" ariaCurrentWhenActive="page">Meus favoritos</a
+      ><a routerLink="/rankings/likes" routerLinkActive="selected" ariaCurrentWhenActive="page"
+        >Mais curtidas</a
+      ><a routerLink="/rankings/ratings" routerLinkActive="selected" ariaCurrentWhenActive="page"
+        >Melhor avaliadas</a
+      ><a routerLink="/rankings/downloads" routerLinkActive="selected" ariaCurrentWhenActive="page"
+        >Mais baixadas</a
+      >
     </nav>
     @if (error()) {
       <nat-notice [message]="error()"
         ><button natButton tone="secondary" (click)="retry()">Tentar novamente</button></nat-notice
       >
     }
-    <div class="grid">
-      @for (recipe of recipes(); track recipe.id) {
-        <div class="entry">
-          @if (mode !== 'favorites') {
-            <span class="rank">{{ positions.get(recipe.id) }}º lugar</span>
-          }
-          <nat-recipe-card [recipe]="recipe" />
-        </div>
-      }
-    </div>
-    @if (busy()) {
-      <p role="status">Buscando receitas…</p>
-    } @else if (!recipes().length && !error()) {
-      <p>Ainda não há receitas nesta seleção. <a routerLink="/recipes">Explore a comunidade.</a></p>
+    <nat-recipe-grid
+      [recipes]="recipes()"
+      [busy]="busy()"
+      [positions]="mode === 'favorites' ? undefined : positions"
+    />
+    @if (!busy() && !recipes().length && !error()) {
+      <p role="status">
+        Ainda não há receitas nesta seleção. <a routerLink="/recipes">Explore a comunidade.</a>
+      </p>
     }
     @if (hasMore() && !error()) {
       <button natButton tone="secondary" (click)="more()" [disabled]="busy()">Ver mais receitas</button>
@@ -53,46 +53,44 @@ import { toApiProblem } from '../../../core/api-problem';
       margin: auto;
     }
     h1 {
-      font: 2.7rem var(--font-editorial);
+      font: clamp(2rem, 5vw, 2.7rem)/1.15 var(--font-editorial);
+      margin: 0.6rem 0;
     }
     nav {
       display: flex;
-      gap: 1.5rem;
+      gap: 0.65rem;
       flex-wrap: wrap;
       margin: 1.5rem 0 2rem;
     }
-    .entry {
-      position: relative;
-      min-width: 0;
-    }
-    .rank {
-      position: absolute;
-      top: 0.8rem;
-      left: 0.8rem;
-      padding: 0.25rem 0.8rem;
+    nav a {
+      display: grid;
+      place-items: center;
+      min-height: 44px;
+      padding: 0.4rem 0.85rem;
+      border-radius: var(--radius);
+      color: var(--action);
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 2rem;
-      color: var(--action);
-      font-weight: 800;
-      font-size: 0.85rem;
-      z-index: 1;
-      pointer-events: none;
+      text-decoration: none;
+      font-weight: 700;
+      font-size: 0.875rem;
     }
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 1.5rem;
-      margin-bottom: 2rem;
+    nav a:hover {
+      text-decoration: underline;
     }
-    @media (max-width: 800px) {
-      .grid {
-        grid-template-columns: repeat(2, 1fr);
+    nav a.selected {
+      background: var(--action);
+      border-color: var(--action);
+      color: var(--surface);
+    }
+    @media (max-width: 600px) {
+      nav {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
       }
-    }
-    @media (max-width: 500px) {
-      .grid {
-        grid-template-columns: 1fr;
+      nav a {
+        padding: 0.3rem;
+        text-align: center;
       }
     }
   `,

@@ -18,11 +18,13 @@ async function register(page: Page) {
 test('descoberta pública preserva filtros e detalhe ausente tem erro recuperável', async ({ page }) => {
   await page.goto('/recipes');
   await expect(page.getByRole('heading', { name: 'O que vamos preparar?' })).toBeVisible();
-  await page.getByLabel('Buscar receita').fill('nenhuma-receita-com-este-nome');
+  await page.getByRole('searchbox', { name: 'Buscar receita' }).fill('nenhuma-receita-com-este-nome');
   await expect(page).toHaveURL(/q=nenhuma-receita-com-este-nome/);
   await expect(page.getByText('Ainda não encontramos essa combinação.')).toBeVisible();
   await page.reload();
-  await expect(page.getByLabel('Buscar receita')).toHaveValue('nenhuma-receita-com-este-nome');
+  await expect(page.getByRole('searchbox', { name: 'Buscar receita' })).toHaveValue(
+    'nenhuma-receita-com-este-nome',
+  );
   await page.goto('/recipes/999999');
   await expect(page.getByRole('alert')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Explorar receitas' })).toBeVisible();
@@ -63,7 +65,8 @@ test('descoberta pública recupera filtros recusados e recarrega só as categori
   await reset.focus();
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/\/recipes$/);
-  await expect(page.getByText('Preparando as receitas…')).toHaveCount(0);
+  await expect(page.locator('nat-recipe-grid [aria-busy]')).toHaveAttribute('aria-busy', 'false');
+  await expect(page.locator('nat-recipe-card')).toHaveCount(3);
   const reload = page.getByRole('button', { name: 'Recarregar categorias' });
   const recovered = page.waitForResponse(
     (r) => new URL(r.url()).pathname === '/api/v1/recipes/categories' && r.ok(),

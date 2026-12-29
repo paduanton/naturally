@@ -7,13 +7,13 @@ import { RecipeThumbnailComponent } from './recipe-thumbnail.component';
   imports: [RouterLink, RecipeThumbnailComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `<article>
-    <a [routerLink]="['/recipes', recipe().id]" class="image" [attr.aria-label]="recipe().title">
+    <div class="image">
       @defer (on viewport) {
         <nat-recipe-thumbnail [recipe]="recipe().id" />
       } @placeholder {
         <div class="placeholder"><span aria-hidden="true">◡</span><small>Receita da comunidade</small></div>
       }
-    </a>
+    </div>
     <div class="body">
       <p class="eyebrow">{{ meals[recipe().meal_type] }}</p>
       <h2>
@@ -33,9 +33,12 @@ import { RecipeThumbnailComponent } from './recipe-thumbnail.component';
       display: block;
     }
     article {
+      position: relative;
+      display: flex;
+      flex-direction: column;
       overflow-wrap: anywhere;
       border: 1px solid var(--border);
-      border-radius: 1.2rem;
+      border-radius: var(--card-radius);
       overflow: hidden;
       background: var(--surface);
       height: 100%;
@@ -49,8 +52,10 @@ import { RecipeThumbnailComponent } from './recipe-thumbnail.component';
       flex-direction: column;
       text-decoration: none;
     }
-    .image:focus-visible {
-      outline-offset: -5px;
+    h2 a::after {
+      content: '';
+      position: absolute;
+      inset: 0;
     }
     h2 a:hover {
       text-decoration: underline;
@@ -72,6 +77,9 @@ import { RecipeThumbnailComponent } from './recipe-thumbnail.component';
     }
     .body {
       padding: 1.25rem;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
     }
     .eyebrow {
       margin: 0;
@@ -85,6 +93,7 @@ import { RecipeThumbnailComponent } from './recipe-thumbnail.component';
       text-decoration: none;
     }
     .description {
+      margin: 0 0 1.25rem;
       display: -webkit-box;
       -webkit-line-clamp: 2;
       -webkit-box-orient: vertical;
@@ -93,14 +102,32 @@ import { RecipeThumbnailComponent } from './recipe-thumbnail.component';
       font-size: 0.9rem;
     }
     .meta {
+      flex-wrap: wrap;
+      margin-top: auto;
+      padding-top: 0.875rem;
+      border-top: 1px solid var(--border);
       display: flex;
       gap: 1rem;
       font-size: 0.85rem;
     }
     .author {
+      position: relative;
+      align-self: flex-start;
       display: block;
-      margin-top: 1rem;
+      margin-top: 0.5rem;
       font-size: 0.85rem;
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      article {
+        transition:
+          border-color 140ms ease,
+          box-shadow 140ms ease;
+      }
+      article:hover,
+      article:focus-within {
+        border-color: var(--brand);
+        box-shadow: 0 8px 24px color-mix(in srgb, var(--text) 7%, transparent);
+      }
     }
   `,
 })

@@ -10,13 +10,13 @@ import { ButtonDirective } from '../../../shared/ui/atoms/button.directive';
 import { NoticeComponent } from '../../../shared/ui/molecules/notice.component';
 import { RecipeApi } from '../data-access/recipe-api';
 import { categoryLabels, mealLabels, Recipe, RecipeQuery } from '../domain/recipe';
-import { RecipeCardComponent } from './recipe-card.component';
+import { RecipeGridComponent } from './recipe-grid.component';
 type ReferenceList = 'categories' | 'meal-types';
 @Component({
   selector: 'nat-recipe-directory',
   providers: [RetryGate],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, RouterLink, RecipeCardComponent, ButtonDirective, NoticeComponent],
+  imports: [ReactiveFormsModule, RouterLink, RecipeGridComponent, ButtonDirective, NoticeComponent],
   template: `<section class="directory">
     <div class="intro">
       <div>
@@ -26,7 +26,7 @@ type ReferenceList = 'categories' | 'meal-types';
       </div>
       <a natButton routerLink="/recipes/new">Compartilhar receita</a>
     </div>
-    <form [formGroup]="form" (ngSubmit)="search()" class="filters">
+    <form role="search" aria-label="Buscar receitas" [formGroup]="form" (ngSubmit)="search()" class="filters">
       <label
         >Buscar receita<input
           formControlName="q"
@@ -106,15 +106,9 @@ type ReferenceList = 'categories' | 'meal-types';
         </button>
       </nat-notice>
     }
-    <div class="grid" [attr.aria-busy]="busy()">
-      @for (recipe of recipes(); track recipe.id) {
-        <nat-recipe-card [recipe]="recipe" />
-      }
-    </div>
-    @if (busy()) {
-      <p role="status">Preparando as receitas…</p>
-    } @else if (!recipes().length && !problem() && !invalidFilters()) {
-      <div class="empty">
+    <nat-recipe-grid [recipes]="recipes()" [busy]="busy()" />
+    @if (!busy() && !recipes().length && !problem() && !invalidFilters()) {
+      <div class="empty" role="status">
         <h2>Ainda não encontramos essa combinação.</h2>
         <p>Experimente uma busca mais ampla ou outra categoria.</p>
       </div>
@@ -139,12 +133,12 @@ type ReferenceList = 'categories' | 'meal-types';
       font: clamp(2rem, 4vw, 3.5rem)/1.1 var(--font-editorial);
       margin: 0.5rem 0;
     }
-    .intro p {
+    .intro p:not(.eyebrow) {
       color: var(--text-muted);
     }
     .filters {
       display: grid;
-      grid-template-columns: 2fr 1fr 1fr 1fr auto;
+      grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr)) auto;
       align-items: end;
       background: var(--surface);
       padding: 1.25rem;
@@ -182,36 +176,21 @@ type ReferenceList = 'categories' | 'meal-types';
       display: none;
     }
     label {
+      min-width: 0;
       display: grid;
       gap: 0.4rem;
-      font-size: 0.8rem;
+      font-size: 0.875rem;
       font-weight: 700;
-    }
-    select {
-      min-height: 48px;
-      border: 1px solid #998981;
-      border-radius: var(--radius);
-      background: var(--surface);
-      padding: 0.7rem;
-      font: inherit;
-      color: var(--text);
-    }
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 1.5rem;
-      margin-bottom: 2rem;
     }
     .empty {
       text-align: center;
-      padding: 3rem;
+      padding: clamp(1rem, 4vw, 3rem);
+      border-radius: var(--card-radius);
+      background: var(--brand-tint);
     }
     @media (max-width: 950px) {
       .filters {
         grid-template-columns: 1fr 1fr;
-      }
-      .grid {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
       }
       .intro {
         align-items: flex-start;
@@ -220,7 +199,7 @@ type ReferenceList = 'categories' | 'meal-types';
     }
     @media (max-width: 550px) {
       .intro {
-        gap: 0.75rem;
+        gap: 0.5rem;
         margin: 0.5rem 0 1.25rem;
       }
       .filters {
@@ -246,9 +225,12 @@ type ReferenceList = 'categories' | 'meal-types';
       #recipe-options:not(.expanded) {
         display: none;
       }
-      .filters,
-      .grid {
-        grid-template-columns: 1fr;
+      .filters {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .filters input,
+      .filters select {
+        font-size: 1rem;
       }
     }
   `,

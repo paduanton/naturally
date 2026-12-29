@@ -8,6 +8,7 @@ import { RecipeDirectoryPage } from '../app/features/recipes/presentation/recipe
 import { RecipeEditorPage } from '../app/features/recipes/presentation/recipe-editor.page';
 import { RecipeDetailPage } from '../app/features/recipes/presentation/recipe-detail.page';
 import { RecipeCardComponent } from '../app/features/recipes/presentation/recipe-card.component';
+import { RecipeGridComponent } from '../app/features/recipes/presentation/recipe-grid.component';
 import { RecipeThumbnailComponent } from '../app/features/recipes/presentation/recipe-thumbnail.component';
 import { RecipeDetail } from '../app/features/recipes/domain/recipe';
 import { SessionStore } from '../app/features/identity/application/session-store';
@@ -55,6 +56,32 @@ function button<T>(fixture: ComponentFixture<T>, name: string): HTMLButtonElemen
   return result;
 }
 describe('recipe DOM journeys', () => {
+  it('announces displayed recipes and preserves cards while fetching the next page', () => {
+    const fixture = TestBed.createComponent(RecipeGridComponent);
+    const grid: HTMLElement = fixture.nativeElement;
+    fixture.componentRef.setInput('recipes', []);
+    fixture.componentRef.setInput('busy', true);
+    fixture.detectChanges();
+    expect(grid.querySelector('[aria-busy=true]')).not.toBeNull();
+    expect(grid.querySelectorAll('.skeleton[aria-hidden=true]')).toHaveLength(3);
+    expect(grid.querySelector('[role=status]')?.textContent).toContain('Carregando');
+    fixture.componentRef.setInput('recipes', [recipe]);
+    fixture.componentRef.setInput('positions', new Map([[recipe.id, 2]]));
+    fixture.componentRef.setInput('busy', false);
+    fixture.detectChanges();
+    const first = grid.querySelector('nat-recipe-card');
+    expect(first).not.toBeNull();
+    expect(grid.textContent).toContain('2º lugar');
+    expect(grid.querySelector('[role=status]')?.textContent).toContain('1 receita exibida');
+    fixture.componentRef.setInput('busy', true);
+    fixture.detectChanges();
+    expect(grid.querySelector('.skeleton')).toBeNull();
+    expect(grid.querySelector('nat-recipe-card')).toBe(first);
+    fixture.componentRef.setInput('busy', false);
+    fixture.componentRef.setInput('recipes', [recipe, { ...recipe, id: 2 }]);
+    fixture.detectChanges();
+    expect(grid.querySelector('[role=status]')?.textContent).toContain('2 receitas exibidas');
+  });
   let api: Record<string, ReturnType<typeof vi.fn>>;
   let media: { images: ReturnType<typeof vi.fn>; asset: ReturnType<typeof vi.fn> };
   let account: ReturnType<typeof signal<{ id: number } | null>>;
