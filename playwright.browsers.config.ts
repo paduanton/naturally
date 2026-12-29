@@ -14,6 +14,7 @@ export default defineConfig({
     '**/accessibility.spec.ts',
     '**/identity-social.spec.ts',
     '**/account-return.spec.ts',
+    '**/account-community.spec.ts',
     '**/session-recovery.spec.ts',
   ],
   projects: [
