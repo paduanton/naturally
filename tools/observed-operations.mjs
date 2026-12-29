@@ -4,7 +4,14 @@ import { strict as assert } from 'node:assert';
 import { openApiOperations } from './contracts/routes.mjs';
 
 const inventory = JSON.parse(readFileSync('contracts/frontend-operations.json', 'utf8'));
-const identity = process.argv[2] === '--identity';
+const mode = process.argv[2];
+const identity = mode === '--identity';
+const mockSuites = new Map([
+  ['--mock', ['test-results/mock', ['chromium-mock']]],
+  ['--browsers', ['test-results/browsers', ['firefox-mock', 'webkit-mock']]],
+]);
+const mock = mockSuites.get(mode);
+if (mock) assert.equal(process.argv.length, 3, 'Mock checks require the selected suite alone');
 const targets = new Map([
   ['test-results/identity', 'chromium-identity-local'],
   ['test-results/identity-social', 'chromium-identity-social-simulated'],
@@ -17,7 +24,7 @@ if (identity) {
   scope.add(operation);
   inventory[operation] = binding;
 }
-const roots = identity ? [...targets.keys()] : process.argv.slice(2);
+const roots = identity ? [...targets.keys()] : mock ? [mock[0]] : process.argv.slice(2);
 if (!roots.length) roots.push('test-results/mock');
 const observed = new Map();
 for (const root of roots) {
@@ -28,6 +35,7 @@ for (const root of roots) {
   for (const file of reports) {
     const { target, operations } = JSON.parse(readFileSync(join(root, file), 'utf8'));
     if (identity) assert.equal(target, targets.get(root), 'Unexpected suite in Identity evidence');
+    if (mock) assert(mock[1].includes(target), 'Unexpected suite in mock evidence');
     const entries = observed.get(target) ?? new Set();
     for (const key of operations) {
       assert(scope.has(key) && Object.hasOwn(inventory, key), 'Operation outside the selected contract');
@@ -37,6 +45,9 @@ for (const root of roots) {
   }
 }
 const direct = [...scope].filter((key) => inventory[key].includes('.'));
+if (mock) {
+  for (const target of mock[1]) assert(observed.has(target), 'Missing browser evidence: ' + target);
+}
 if (roots.length > 1) {
   const union = new Set([...observed.values()].flatMap((seen) => [...seen]));
   observed.set('Combined (' + [...observed.keys()].join(' + ') + ')', union);
@@ -56,6 +67,6 @@ for (const [target, seen] of observed) {
   if (missing.length && (roots.length === 1 || target.startsWith('Combined ('))) {
     console.log('No 2xx observation in this run');
     console.log(missing.join('\n'));
-    if (identity) process.exitCode = 1;
+    if (identity || mock) process.exitCode = 1;
   }
 }

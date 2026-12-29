@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempDisposableSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempDisposableSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { laravelOperations, openApiOperations } from './routes.mjs';
@@ -63,4 +63,37 @@ test('Identity rejects partial, failed, mixed or out-of-scope evidence', (t) => 
   const combined = inspect();
   assert.equal(combined.status, 0, combined.stderr);
   assert.match(combined.stdout, /37\/37 direct bindings/);
+});
+
+test('Mock coverage requires all direct calls in each expected browser independently', (t) => {
+  const workspace = mkdtempDisposableSync(join(tmpdir(), 'naturally-browser-evidence-'));
+  t.after(() => workspace.remove());
+  const cwd = workspace.path;
+  mkdirSync(join(cwd, 'contracts'));
+  const file = 'contracts/frontend-operations.json';
+  copyFileSync(file, join(cwd, file));
+  const inventory = JSON.parse(readFileSync(file, 'utf8'));
+  const direct = Object.keys(inventory).filter((key) => inventory[key].includes('.'));
+  const report = (suite, target, operations) => {
+    const dir = join(cwd, 'test-results', suite);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, '.last-run.json'), JSON.stringify({ status: 'passed' }));
+    writeFileSync(join(dir, target + '-operations.json'), JSON.stringify({ target, operations }));
+  };
+  const inspect = (mode) =>
+    spawnSync(process.execPath, [resolve('tools/observed-operations.mjs'), mode], { cwd, encoding: 'utf8' });
+  report('mock', 'chromium-mock', direct.slice(1));
+  assert.equal(inspect('--mock').status, 1);
+  report('mock', 'chromium-mock', direct);
+  assert.equal(inspect('--mock').status, 0);
+  report('browsers', 'firefox-mock', direct);
+  assert.match(inspect('--browsers').stderr, /Missing browser evidence: webkit-mock/);
+  report('browsers', 'webkit-mock', direct.slice(1));
+  const partial = inspect('--browsers');
+  assert.equal(partial.status, 1);
+  assert(partial.stdout.includes(direct[0]));
+  report('browsers', 'webkit-mock', direct);
+  assert.equal(inspect('--browsers').status, 0);
+  report('browsers', 'chromium-bff-local', direct);
+  assert.match(inspect('--browsers').stderr, /Unexpected suite in mock evidence/);
 });
