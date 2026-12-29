@@ -115,6 +115,13 @@ Para campos compartilhados, inclua o prefixo da instância.
 
 ## Verificação do catálogo e das telas
 
+O exemplo `Recipes/Pages/Detail/RecipesOnly` apresenta o detalhe com o
+mesmo componente e a mesma receita de referência no perfil sem mídia e
+interações. A verificação de catálogo abre essa página e exige ingredientes
+visíveis sem montar galeria, PDF ou painel de comunidade. O editor é
+compartilhado pelos perfis, inclusive salvamento por etapas e prévia.
+O campo de vídeo anuncia o erro de destino junto ao controle antes do envio.
+
 `npm run catalog:check` verifica os metadados e imports das stories contra as
 classes Angular. Depois de `npm run build-storybook`, `npm run test:stories`
 abre cada exemplo compilado no Chromium. Verifica também o foco de AccountForm,

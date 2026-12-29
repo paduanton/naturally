@@ -1,6 +1,79 @@
 # Validação local do BFF
 
-## Identity versionado · 1c22d61 · 28/12/2026
+## Identity e Recipes versionados · 304bad9 · 29/12/2026
+
+Base do frontend em `e80582e` com mudanças locais. Node 26.15.0 e PHP
+8.5.13 em Docker. O comando histórico `npm run test:e2e:identity` agora
+inclui as jornadas de receitas. O [manifesto Identity](../contracts/identity-versioned.json)
+fixa o OpenAPI e a revisão. O [manifesto Recipes](../contracts/recipes-versioned.json)
+registra as operações observadas no código dessa mesma revisão. A checagem
+compara as rotas carregadas pelo Laravel e confere as referências do OpenAPI.
+
+| Revisão do BFF | Arquivos extraídos | Rotas | Evidência do navegador |
+|---|---:|---:|---|
+| `b2e9abb` | 502 | 44 | 11 principais, 3 sociais, 4 de e-mail. 42/42 chamadas diretas. Descoberta, criação e leitura de metadados. |
+| `247d37b` | 518 | 46 | 11 principais, 3 sociais, 4 de e-mail. 44/44 chamadas diretas. Edição, limpeza de vídeo, cancelamento de exclusão e remoção confirmada. |
+| `304bad9` | 547 | 52 | 11 principais, 3 sociais, 4 de e-mail. 47/47 chamadas diretas. O detalhe completo e as coleções substituem o perfil transitório de metadados. |
+
+As três pilhas usaram volumes distintos e os mesmos 101 pacotes de execução
+verificados contra cada lockfile. As duas primeiras linhas correspondem ao
+frontend intermediário, sem somar observações de versões diferentes. A
+configuração atual exige as coleções completas. Os relatórios do perfil
+versionado incluem a revisão fixada e a consolidação rejeita outra revisão,
+suíte inesperada, operação fora do escopo ou execução com falha. Só use a
+pilha validada pelo script. O identificador no relatório é o alvo escolhido
+e não atesta uma implantação remota.
+
+Das 52 operações, 47 são chamadas diretas do cliente. Os dois GETs de
+navegação pertencem ao e-mail assinado e ao callback OAuth. Os três GETs
+alternativos de coleções são conferidos por `page.request` contra o mesmo
+servidor, separados dos eventos HTTP observados na interface. Em
+`tests/e2e/bff.spec.ts`, a jornada cria uma receita descartável, edita,
+busca após logout, compara as coleções públicas, volta à conta, cancela a
+primeira exclusão e confirma a segunda. O teste falha se ocorrerem chamadas
+extras de mídia, PDF, interações ou escritas fora da ordem esperada.
+
+Na revisão final da validação de vídeo, comparei diretamente o construtor
+PHP de `RecipeContent` da extração de `304bad9`, `validVideoUrl` da aplicação
+e `validVideo` do mock. Os três aceitaram cinco casos e recusaram 12,
+incluindo a fronteira de 2048 bytes, controles ASCII, credenciais vazias
+e barras extras. A verificação local usou PHP sem rede, com o domínio
+montado somente para leitura. Essa comparação não integra a contagem E2E.
+
+### Reprodução na revisão atual
+
+Use as portas indicadas abaixo e um diretório novo para a primeira preparação.
+As imagens e os pacotes devem existir localmente. O exemplo reaproveita o
+volume da rodada anterior apenas em leitura. Se não houver esse volume,
+prepare as dependências do projeto com o lockfile correspondente antes
+de prosseguir. Execute a sequência em PowerShell e interrompa em caso de erro.
+
+```powershell
+$env:COMPOSE_DISABLE_ENV_FILE = 'true'
+$root = '.cache/identity-304bad9'
+$stack = @('-p','naturally-frontend-identity-304bad9','-f',"$root/compose.modern.yml",'-f',"$root/local-runtime.yml")
+# Somente na primeira criação
+node tools/identity-local.mjs prepare
+docker compose @stack run --rm --no-deps --pull never init
+docker run --pull never --rm --network none --read-only -u 33:33 -v naturally-frontend-identity-247d37b_vendor:/source:ro -v naturally-frontend-identity-304bad9_vendor:/dest --entrypoint sh naturally-php-development:security-php8513 -c 'test -z "$(ls -A /dest)" && cp -R /source/. /dest/'
+# A cada execução
+docker compose @stack up --wait --wait-timeout 220 --no-build --pull never db redis mailpit
+docker compose @stack run --rm --no-deps --pull never tools php artisan migrate --no-interaction --no-ansi
+docker compose @stack up --no-deps --wait --wait-timeout 120 --no-build --pull never api
+npm run test:e2e:identity
+node tools/identity-local.mjs stop
+```
+
+Para trabalhar manualmente, use `node tools/identity-local.mjs check` e
+`npm run dev:versioned` com a API ativa. Pare o servidor Angular antes
+da suíte. O transporte dos provedores é simulado e o correio usa Mailpit.
+As rotas de conta e de receitas são atendidas pela aplicação PHP real.
+Nenhum serviço de produção participa.
+
+## Histórico de Identity · 1c22d61 · 28/12/2026
+
+As instruções desta seção exigem os manifestos da época. Para o código
+atual use a reprodução de 304bad9 acima.
 
 O [manifesto próprio](../contracts/identity-versioned.json) fixa o commit e
 o SHA-256 do OpenAPI. O script recusa alterações inesperadas nos arquivos

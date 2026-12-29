@@ -1,5 +1,42 @@
 # Lacunas e propostas para o BFF
 
+## Coleções de receitas · 29/12/2026 · revisão 304bad9
+
+O ramo remoto avançou para `304bad96811a48c88e6907f855e37eec5b63e4a9`.
+O Laravel isolado expõe 52 rotas, sendo 39 de Identity e 13 de Recipes.
+O novo `ReadRecipeEndpoint` usa `RecipeResource::detail` com ingredientes,
+instruções e tags. Os endpoints públicos e de substituição constam em
+`Recipes/Http/routes.php`. A implementação e os testes de integração
+`RecipeIngredientsEndpointTest`, `RecipeInstructionsEndpointTest` e
+`RecipeTagsEndpointTest` sustentam ordenação, propriedade e substituição.
+O frontend voltou a usar a leitura agregada estrita e as gravações por etapa.
+
+| Prioridade | Pendência e proposta ao backend |
+|---|---|
+| P0 | Versionar o OpenAPI de Recipes. As 13 operações coincidem por método e caminho com o candidato. A igualdade de rotas não comprova igualdade de schemas. |
+| P0 | Integrar Media, Community Reads e as operações provisórias de comunidade com contratos e testes no mesmo commit de referência. |
+| P1 | Se o produto exigir rascunho privado ou publicação atômica, oferecer operação própria. A transação de metadados não engloba as três coleções. |
+| P1 | Confirmar revisão implantada, origem HTTPS e provedores reais antes da liberação. |
+
+## Histórico de receitas · 29/12/2026 · revisão 247d37b
+
+O ramo `feature/modernize-naturally` local e remoto foi conferido em
+`247d37b79b9156949db208ab28659d7537ed6ea0`. A revisão de Git não comprova
+publicação. A árvore de trabalho do servidor contém outras alterações e não
+foi usada para montar a pilha.
+
+| Pendência | Situação e evidência na revisão |
+|---|---|
+| Descoberta, referências e criação | Implementadas em `72c0179` e `b2e9abb`. Ver `Recipes/Http/RecipeQueryRequest.php`, `RecipeResource.php`, `StoreRecipe.php`, `RecipeCreationEndpointTest`, `RecipePublicEndpointTest`, `RecipeReferenceEndpointTest` e `RecipeDirectoryEndpointTest`. |
+| Edição e remoção | Implementadas em `247d37b`. `UpdateRecipeRequest`, `RecipeMetadataRules`, `EmptyRecipeWrite`, `RecipeUpdateEndpointTest` e `RecipeDeletionEndpointTest` documentam a alteração parcial, a propriedade e a exclusão lógica. Outro autor recebe 404. |
+| P0 · contrato integrado | O Laravel expõe 39 rotas de Identity e sete de Recipes. O ramo contém apenas o OpenAPI de Identity entre os quatro solicitados. O detalhe usa a projeção de metadados. A definição de classes de ingredientes não comprova a existência de rotas para salvá-los. |
+| P1 · conteúdo restante | Faltam as rotas de coleções da receita, mídia, PDF, relações e interações de comunidade no mesmo ramo. O cliente completo e o mock permanecem vinculados aos snapshots integrados. |
+
+Proposta ao BFF, versionar o OpenAPI das sete rotas com a projeção de
+metadados e explicitar a evolução para o detalhe completo. Publicar os
+contratos e testes de conteúdo na mesma revisão. Manter a confirmação de
+e-mail e os provedores externos condicionados a evidência no ambiente alvo.
+
 ## Conferência local de 29/12/2026 · etapas 8.1 a 8.4
 
 O HEAD local `8476b52` acrescentou o guia `docs/frontend-auth-integration.md`.

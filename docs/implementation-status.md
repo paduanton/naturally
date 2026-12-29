@@ -1,5 +1,86 @@
 # Naturally — estado da modernização
 
+## Etapa 8 · Identity e Recipes · 29/12/2026
+
+Frontend `master` em `e80582e` com alterações locais, America/Sao_Paulo.
+[CI anterior](https://github.com/paduanton/naturally/actions/runs/52527421826)
+aprovado até C106. As mudanças abaixo aguardam revisão e autorização de
+commit e push. O plano da raiz permanece ignorado.
+
+| Lote proposto | Entrega |
+|---|---|
+| C107 | Validar links do YouTube no formulário, parser e mock conforme o domínio de Recipes. |
+| C108 | Selecionar o perfil de conteúdo por JSON público no Angular e Helm. |
+| C109 | Manter receitas, conta e perfis disponíveis sem chamadas a mídia, PDF e interações ausentes. |
+| C110 | Fixar a revisão do BFF e conferir rotas, operações diretas e evidências de navegador por revisão. |
+| C111 | Exercitar o perfil de receitas no Storybook e validar sua composição. |
+| C112 | Documentar os contratos, as três validações isoladas e os critérios de integração restantes. |
+
+O servidor foi consultado em leitura. As pilhas do frontend usam extrações
+Git em `.cache` e volumes separados. As [instruções de reprodução](bff-validation.md)
+e a [matriz de integração](api-integration.md) distinguem o ramo versionado,
+o candidato completo e as operações alternativas. As revisões intermediárias
+`b2e9abb` e `247d37b` passaram 18 jornadas cada, com 42/42 e 44/44 chamadas
+diretas respectivamente. Os resultados não são acumulados.
+
+Em `304bad9` foram conferidos 547 arquivos, 101 pacotes e 52 rotas Laravel.
+A jornada de receitas passou com criação, três coleções, atualização,
+busca pública por tag e refeição, leitura agregada, três consultas públicas
+alternativas, cancelamento e exclusão. A exclusão foi seguida de detalhe
+ausente e busca vazia. A interface não chamou serviços ausentes.
+
+- `npm run test:e2e:identity` passou 18/18 em Chromium contra o Laravel
+  local de `304bad9`. Foram 11 jornadas principais, três sociais com
+  transporte dos provedores simulado e quatro de e-mail com Mailpit.
+  A consolidação registrou 47/47 operações diretas com 2xx, sendo 37
+  de Identity e dez de Recipes. As duas navegações de autenticação e
+  os três GETs alternativos não entram nessa contagem.
+- `npm run test:coverage` passou 412/412 em 59 arquivos elegíveis, todos
+  acima ou no limite de 90% nas quatro métricas. Linhas 99,58%, instruções
+  99,03%, funções 99,40% e ramificações 97,12%.
+- Lint, formatação, tipagem da aplicação e dos arquivos Playwright alterados,
+  seis testes de contratos e 24 testes do mock passaram. O inventário
+  integrado mantém 86 operações, 73 OpenAPI e 13 provisórias.
+- Catálogo 31/31. Storybook 72/72 no Chromium, incluindo o detalhe sem
+  serviços adicionais. O build inicial tem 320,41 kB e transferência
+  estimada em 87,01 kB. As seis medições de `test:browser-build` passaram.
+- Helm lint e renderizações com `runtime.recipesOnly` verdadeiro e falso
+  passaram. O schema rejeitou uma string para essa opção.
+- `node infra/tests/container-smoke.mjs naturally:test --local-bundle`
+  passou com o build montado na imagem local. Cobriu saúde, configuração,
+  cache, links diretos, cabeçalhos, separação da API e execução sem root.
+- Os 17 exemplos de vídeo deram o mesmo resultado no domínio PHP, no
+  frontend e no mock. Os casos extras de normalização foram incorporados
+  aos testes de parser e de requisições do mock. Depois do ajuste, a
+  jornada de receitas foi repetida isoladamente em Chromium com o BFF
+  `304bad9` e passou 1/1. A pilha foi encerrada ao final.
+- No mock integrado, `npm run test:visual` passou 9/9 sem alterar imagens.
+  `npm run test:e2e` passou 40/40 e `npm run contracts:observed -- --mock`
+  confirmou 80/80 operações diretas no Chromium. `npm run test:browsers`
+  passou 70/70 em Firefox e WebKit. `npm run contracts:observed -- --browsers`
+  confirmou 80/80 operações diretas em cada um. Esses números dizem
+  respeito ao mock integrado, sem comprovar publicação das rotas.
+- `gitleaks dir --redact=100` não encontrou segredos na cópia dos 289
+  arquivos atuais selecionados por `git ls-files -co --exclude-standard`.
+  O histórico tem verificação e tratamento separados.
+
+Logs locais em `.cache` incluem `version108.log`, `version109.log`,
+`version110.log`, `static110.log`, `quality111.log`, `parity111.log` e
+`allmock110.log`, além da repetição em `replay111.log`. O arquivo local
+`revisao-commits/proposta-C107-C112.csv`
+nessa pasta relaciona 39 arquivos por lote. Os testes do parser e de rotas
+em `recipes-api.spec.ts` foram separados na proposta. O mesmo vale para a
+configuração pública e a injeção do perfil em `runtime-config.ts`.
+
+Após revisão e autorização dos lotes, executar os commits incrementais e
+acompanhar o CI se o push for autorizado. Na chegada de
+nova revisão do servidor, comparar contratos e rotas antes de atualizar
+os manifestos e reexecutar a pilha isolada. Os critérios para o BFF
+completo estão em [lacunas](backend-gaps.md).
+Permanecem externos o aceite com provedores reais, a confirmação da revisão
+implantada, a confirmação de revogação do JWT histórico, a homologação e
+a promoção em AKS.
+
 ## Etapas 8.1 a 8.4 · revisão local do frontend · 29/12/2026
 
 Em `master` sobre `f04d58c`, America/Sao_Paulo. A [execução anterior](https://github.com/paduanton/naturally/actions/runs/52436224456)

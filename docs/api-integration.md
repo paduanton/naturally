@@ -1,8 +1,69 @@
 # Integração e procedência dos contratos
 
+## Dois destinos de desenvolvimento
+
+| Destino | Comando | Origem da configuração |
+|---|---|---|
+| Candidato integrado | `npm start` com o BFF local ou `npm run dev:mock` | `public/runtime-config.json` |
+| BFF versionado em `304bad9` | `npm run dev:versioned` após preparar a [pilha local](bff-validation.md) | `tools/versioned/runtime-config.json` |
+
+O Angular serve a configuração na mesma URL pública em ambos os modos.
+O perfil de desenvolvimento versionado substitui somente o arquivo público
+na seleção de assets. O proxy conserva Origin e Host. O navegador usa
+`http://localhost:4200` e o BFF isolado atende em loopback na porta 8080.
+Nenhum dos dois arquivos contém credenciais.
+
+O booleano opcional `recipesOnly` limita o conteúdo às receitas e mantém
+as jornadas de Identity. Os dois perfis usam as mesmas classes de acesso
+à API e exigem que o detalhe inclua ingredientes, instruções e tags. Um
+erro HTTP ou DTO incompleto nunca ativa outro perfil.
+Com a opção ativa, imagens, PDF, relações, avaliações, comentários,
+favoritos, rankings e denúncias ficam indisponíveis. O diretório e o perfil
+público permanecem acessíveis pelas rotas de Identity.
+
+O valor padrão do Helm é `false`. Só habilite `runtime.recipesOnly` em
+destino verificado com as 13 operações abaixo. As revisões anteriores
+`b2e9abb` e `247d37b` não incluem as coleções. A opção não concede
+permissões. A autorização e a sessão continuam sob responsabilidade do BFF.
+As flags de e-mail e de conteúdo são independentes.
+
+### Receitas em 304bad9
+
+O [manifesto separado](../contracts/recipes-versioned.json) registra as
+rotas e a revisão, sem atribuir um OpenAPI ao ramo. Os recursos abaixo
+começam em `/api/v1`. As escritas usam JSON, sessão e CSRF. 419 prepara o
+próximo envio sem repetir a escrita. 401, 403, 422, 429 e falhas de rede
+continuam sujeitos ao tratamento comum de erros.
+
+| Jornada | Método e caminho | Dados e resultado |
+|---|---|---|
+| Descoberta pública | `GET /recipes` | `q`, `category`, `meal_type`, `author_id`, `tag`, `sort`, `page`, `per_page`. Lista e `meta.page/per_page/has_more`. Consulta inválida retorna 422. |
+| Opções públicas | `GET /recipes/categories`, `GET /recipes/meal-types` | Sem parâmetros. Listas de strings em `data`. |
+| Ficha pública | `GET /recipes/{recipe}` | `data` com autor, metadados, ingredientes, instruções e tags. Conferir o ID solicitado. 404 para receita ausente ou removida. |
+| Publicar | `POST /recipes` | Título, descrição, duração em segundos, categoria, refeição, porções, custo, dificuldade e, opcionalmente, vídeo e observações. Autor vem da sessão. 201 com `data` e `Location`. |
+| Editar | `PATCH /recipes/{recipe}` | Aceita campos de metadados. O formulário envia a ficha editada, usando `null` para limpar os opcionais. 200 com o mesmo ID. |
+| Ingredientes | `GET` e `PUT /recipes/{recipe}/ingredients` | Escrita de `ingredients` com medida e descrição. Resposta com `position`, `measure` e `description`. |
+| Preparo | `GET` e `PUT /recipes/{recipe}/instructions` | Escrita de `instructions` com descrições. Resposta com `position` e `description`. |
+| Tags | `GET` e `PUT /recipes/{recipe}/tags` | Escrita de `tags` com strings. Lista de strings em `data`. |
+| Excluir | `DELETE /recipes/{recipe}` | Confirmação explícita, corpo `{}`, retorno 204. A exclusão é lógica. A leitura posterior retorna 404. |
+
+Os três PUTs substituem coleções inteiras em ordem. O editor acompanha
+cada gravação confirmada e retoma falhas parciais. A receita já é pública
+após o POST. Os três GETs são alternativas de leitura pública testadas
+separadamente. A página usa o detalhe agregado para evitar chamadas duplicadas.
+
+O editor e o parser validam o destino de vídeos. A regra de
+`Domain/YoutubeUrl.php` aceita HTTPS, YouTube e subdomínios ou `youtu.be`,
+sem credenciais nem porta alternativa. `Domain/RecipeContent.php` limita o
+tamanho a 2048 bytes e rejeita controles ASCII e espaços. O cliente e o
+mock conferem a autoridade antes de chamar `new URL`, pois o navegador
+pode normalizar barras extras, usuário vazio ou nome de host codificado.
+O link abre em aba separada sem acesso à janela de origem.
+O servidor decide sobre os limites e a propriedade mesmo após validação local.
+
 ## Verificação de e-mail e recuperação
 
-### Identity versionado em 1c22d61
+### Identity versionado em 304bad9
 
 A configuração pública opcional `emailVerificationIntent` aceita apenas um
 booleano e vem desligada por omissão. O JSON distribuído permanece sem essa
