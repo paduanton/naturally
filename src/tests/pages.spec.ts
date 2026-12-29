@@ -264,6 +264,14 @@ describe('identity pages', () => {
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('Verificado');
   });
+  it('keeps accessible navigation to the versioned routes without links to missing services', () => {
+    Object.assign(TestBed.inject(RUNTIME_CONFIG), { recipesOnly: true });
+    const fixture = TestBed.createComponent(ShellComponent);
+    fixture.detectChanges();
+    const links = [...fixture.nativeElement.querySelectorAll('a')].map((a) => a.getAttribute('href'));
+    expect(links).toEqual(expect.arrayContaining(['/account', '/recipes/new', '/people']));
+    for (const path of ['/favorites', '/rankings/likes', '/reports']) expect(links).not.toContain(path);
+  });
   it('shell reflects session state and contains a skip link', async () => {
     const fixture = TestBed.createComponent(ShellComponent);
     fixture.detectChanges();

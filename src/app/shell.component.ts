@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, ElementRef, inject, signal, viewChi
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { SessionStore } from './features/identity/application/session-store';
 import { ButtonDirective } from './shared/ui/atoms/button.directive';
+import { RECIPES_ONLY } from './core/runtime-config';
 @Component({
   selector: 'nat-root',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -27,9 +28,11 @@ import { ButtonDirective } from './shared/ui/atoms/button.directive';
           >Comunidade</a
         >
         @if (session.account()) {
-          <a tabindex="0" routerLink="/favorites" routerLinkActive="active" ariaCurrentWhenActive="page"
-            >Favoritos</a
-          >
+          @if (!recipesOnly) {
+            <a tabindex="0" routerLink="/favorites" routerLinkActive="active" ariaCurrentWhenActive="page"
+              >Favoritos</a
+            >
+          }
           <a tabindex="0" routerLink="/recipes/new" routerLinkActive="active" ariaCurrentWhenActive="page"
             >Compartilhar receita</a
           >
@@ -62,8 +65,10 @@ import { ButtonDirective } from './shared/ui/atoms/button.directive';
     </main>
     <footer>
       <p>Feito para compartilhar à mesa.</p>
-      <a routerLink="/rankings/likes">Receitas em destaque</a>
-      <a routerLink="/reports">Fale conosco</a>
+      @if (!recipesOnly) {
+        <a routerLink="/rankings/likes">Receitas em destaque</a>
+        <a routerLink="/reports">Fale conosco</a>
+      }
     </footer>`,
   styles: `
     header {
@@ -175,6 +180,7 @@ import { ButtonDirective } from './shared/ui/atoms/button.directive';
   `,
 })
 export class ShellComponent {
+  readonly recipesOnly = inject(RECIPES_ONLY);
   readonly session = inject(SessionStore);
   readonly router = inject(Router);
   readonly checking = signal(false);

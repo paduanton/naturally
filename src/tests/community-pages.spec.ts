@@ -1,3 +1,4 @@
+import { RECIPES_ONLY } from '../app/core/runtime-config';
 import { DeferBlockBehavior, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -33,7 +34,9 @@ describe('community journeys', () => {
     query: BehaviorSubject<ReturnType<typeof convertToParamMap>>,
     account: ReturnType<typeof signal<{ id: number } | null>>;
   let api: Record<string, ReturnType<typeof vi.fn>>, recipes: Record<string, ReturnType<typeof vi.fn>>;
+  let recipesOnly: boolean;
   beforeEach(() => {
+    recipesOnly = false;
     params = new BehaviorSubject(convertToParamMap({}));
     query = new BehaviorSubject(convertToParamMap({}));
     account = signal<{ id: number } | null>({ id: 3 });
@@ -64,6 +67,7 @@ describe('community journeys', () => {
       deferBlockBehavior: DeferBlockBehavior.Manual,
       providers: [
         provideRouter([]),
+        { provide: RECIPES_ONLY, useFactory: () => recipesOnly },
         { provide: ActivatedRoute, useValue: { paramMap: params, queryParamMap: query } },
         { provide: CommunityApi, useValue: api },
         { provide: RecipeApi, useValue: recipes },
@@ -74,6 +78,18 @@ describe('community journeys', () => {
     vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
   });
   afterEach(() => vi.restoreAllMocks());
+  it('keeps public author profiles without media or relationship requests on the versioned server', async () => {
+    recipesOnly = true;
+    params.next(convertToParamMap({ username: person.username }));
+    const fixture = TestBed.createComponent(PeoplePage);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain(person.name);
+    expect(fixture.nativeElement.textContent).not.toContain('Seguidores');
+    expect(fixture.nativeElement.querySelector('nat-image-gallery')).toBeNull();
+    expect(api['connections']).not.toHaveBeenCalled();
+  });
   it('loads a searchable directory and appends only the requested next page', async () => {
     query.next(convertToParamMap({ q: 'Ana' }));
     const fixture = TestBed.createComponent(PeoplePage);

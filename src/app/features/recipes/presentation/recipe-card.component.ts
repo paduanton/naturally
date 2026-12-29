@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, input } from '@angular/core';
+import { RECIPES_ONLY } from '../../../core/runtime-config';
 import { RouterLink } from '@angular/router';
 import { Recipe, recipeDuration, recipeServings, mealLabels } from '../domain/recipe';
 import { RecipeThumbnailComponent } from './recipe-thumbnail.component';
@@ -7,13 +8,15 @@ import { RecipeThumbnailComponent } from './recipe-thumbnail.component';
   imports: [RouterLink, RecipeThumbnailComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `<article>
-    <div class="image">
-      @defer (on viewport) {
-        <nat-recipe-thumbnail [recipe]="recipe().id" />
-      } @placeholder {
-        <div class="placeholder"><span aria-hidden="true">◡</span><small>Receita da comunidade</small></div>
-      }
-    </div>
+    @if (!recipesOnly) {
+      <div class="image">
+        @defer (on viewport) {
+          <nat-recipe-thumbnail [recipe]="recipe().id" />
+        } @placeholder {
+          <div class="placeholder"><span aria-hidden="true">◡</span><small>Receita da comunidade</small></div>
+        }
+      </div>
+    }
     <div class="body">
       <p class="eyebrow">{{ meals[recipe().meal_type] }}</p>
       <h2>
@@ -132,6 +135,7 @@ import { RecipeThumbnailComponent } from './recipe-thumbnail.component';
   `,
 })
 export class RecipeCardComponent {
+  readonly recipesOnly = inject(RECIPES_ONLY);
   readonly recipe = input.required<Recipe>();
   readonly duration = recipeDuration;
   readonly servings = recipeServings;

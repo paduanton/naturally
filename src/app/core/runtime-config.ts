@@ -1,4 +1,4 @@
-import { InjectionToken } from '@angular/core';
+import { inject, InjectionToken } from '@angular/core';
 
 export interface RuntimeConfig {
   readonly apiBasePath: '/api/v1';
@@ -8,6 +8,12 @@ export interface RuntimeConfig {
   readonly socialProviders: readonly ('google' | 'facebook' | 'x')[];
 }
 export const RUNTIME_CONFIG = new InjectionToken<RuntimeConfig>('RuntimeConfig');
+
+// A deployment profile, never an authorization decision. Stories can omit runtime config.
+export const RECIPES_ONLY = new InjectionToken<boolean>('Recipes without media and community', {
+  providedIn: 'root',
+  factory: () => inject(RUNTIME_CONFIG, { optional: true })?.recipesOnly === true,
+});
 
 export function parseRuntimeConfig(value: unknown): RuntimeConfig {
   if (!value || typeof value !== 'object') throw new Error('Configuração inválida.');

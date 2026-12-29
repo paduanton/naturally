@@ -40,6 +40,18 @@ const detail = {
   tags: ['caseiro'],
 };
 describe('recipe deep links', () => {
+  it('blocks unsupported deep links before loading a page in the recipes-only profile', async () => {
+    TestBed.configureTestingModule({
+      providers: [provideRouter(routes), { provide: RUNTIME_CONFIG, useValue: { recipesOnly: true } }],
+    });
+    const router = TestBed.inject(Router);
+    for (const path of ['/favorites', '/reports', '/rankings/likes']) {
+      await router.navigateByUrl(path);
+      expect(router.routerState.snapshot.root.firstChild?.routeConfig?.path).toBe('**');
+    }
+    await router.navigateByUrl('/recipes/1');
+    expect(router.routerState.snapshot.root.firstChild?.routeConfig?.path).toBe('recipes/:id');
+  });
   it('rejects invalid ids before loading a recipe or opening the creation form', async () => {
     TestBed.configureTestingModule({ providers: [provideRouter(routes)] });
     const router = TestBed.inject(Router);
@@ -144,6 +156,11 @@ describe('RecipeApi', () => {
     const defaults = firstValueFrom(api.list());
     http.expectOne('/api/v1/recipes').flush({ data: [], meta: { page: 1, per_page: 20, has_more: false } });
     await defaults;
+  });
+  it('rejects incomplete recipe details', async () => {
+    const request = firstValueFrom(api.detail(1));
+    http.expectOne('/api/v1/recipes/1').flush({ data: recipe });
+    await expect(request).rejects.toThrow();
   });
   it('loads details and reference data from exact relative endpoints', async () => {
     const result = firstValueFrom(api.detail(1));

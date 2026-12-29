@@ -1,3 +1,4 @@
+import { RECIPES_ONLY } from '../../../core/runtime-config';
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -43,7 +44,9 @@ import { RecipePreparationComponent } from './recipe-preparation.component';
           ><span>Custo {{ recipe.cost }}/5</span><span>Dificuldade {{ recipe.complexity }}/5</span>
         </div>
       </header>
-      <nat-image-gallery [target]="recipe.id" [editable]="session.account()?.id === recipe.author.id" />
+      @if (!recipesOnly) {
+        <nat-image-gallery [target]="recipe.id" [editable]="session.account()?.id === recipe.author.id" />
+      }
       <nat-recipe-preparation [recipe]="recipe" />
       @if (recipe.notes) {
         <section>
@@ -63,7 +66,9 @@ import { RecipePreparationComponent } from './recipe-preparation.component';
           <a routerLink="/recipes" [queryParams]="{ tag: tag }">#{{ tag }}</a>
         }
       </div>
-      <nat-pdf-export [recipe]="recipe.id" />
+      @if (!recipesOnly) {
+        <nat-pdf-export [recipe]="recipe.id" />
+      }
       @if (session.account()?.id === recipe.author.id) {
         <div class="owner">
           <a natButton tone="secondary" [routerLink]="['/recipes', recipe.id, 'edit']">Editar receita</a
@@ -79,7 +84,9 @@ import { RecipePreparationComponent } from './recipe-preparation.component';
           }
         </div>
       }
-      <nat-recipe-community [recipe]="recipe.id" [author]="recipe.author.id" />
+      @if (!recipesOnly) {
+        <nat-recipe-community [recipe]="recipe.id" [author]="recipe.author.id" />
+      }
     }
   </article>`,
   styles: `
@@ -149,6 +156,7 @@ import { RecipePreparationComponent } from './recipe-preparation.component';
   `,
 })
 export class RecipeDetailPage {
+  readonly recipesOnly = inject(RECIPES_ONLY);
   readonly session = inject(SessionStore);
   private readonly api = inject(RecipeApi);
   private readonly router = inject(Router);

@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, effect, inject, signal, untracked } from '@angular/core';
 import { appendPage } from '../../../core/append-page';
+import { RECIPES_ONLY } from '../../../core/runtime-config';
 import { RetryGate } from '../../../core/retry-gate';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -22,55 +23,64 @@ import { ImageGalleryComponent } from '../../media/presentation/image-gallery.co
       <p class="eyebrow">COZINHA DA COMUNIDADE</p>
       <h1>{{ person.name }}</h1>
       <p>{{ person.username }}</p>
-      <nat-image-gallery kind="users" [target]="person.id" [editable]="session.account()?.id === person.id" />
+      @if (!recipesOnly) {
+        <nat-image-gallery
+          kind="users"
+          [target]="person.id"
+          [editable]="session.account()?.id === person.id"
+        />
+      }
       <p>
         <a routerLink="/recipes" [queryParams]="{ author_id: person.id }"
           >Ver receitas de {{ person.name }}</a
         >
       </p>
-      @if (session.account() && session.account()?.id !== person.id) {
-        <div class="actions">
-          <button natButton (click)="follow(true)" [disabled]="busy() || gate.blocked() || readFailed()">
-            Seguir pessoa</button
+      @if (!recipesOnly) {
+        @if (session.account() && session.account()?.id !== person.id) {
+          <div class="actions">
+            <button natButton (click)="follow(true)" [disabled]="busy() || gate.blocked() || readFailed()">
+              Seguir pessoa</button
+            ><button
+              natButton
+              tone="secondary"
+              (click)="follow(false)"
+              [disabled]="busy() || gate.blocked() || readFailed()"
+            >
+              Deixar de seguir
+            </button>
+          </div>
+        }
+        <div class="actions" role="group" aria-label="Relações">
+          <button
+            natButton
+            [tone]="connection === 'followers' ? 'primary' : 'secondary'"
+            [attr.aria-pressed]="connection === 'followers'"
+            (click)="selectConnection('followers')"
+          >
+            Seguidores</button
           ><button
             natButton
-            tone="secondary"
-            (click)="follow(false)"
-            [disabled]="busy() || gate.blocked() || readFailed()"
+            [tone]="connection === 'following' ? 'primary' : 'secondary'"
+            [attr.aria-pressed]="connection === 'following'"
+            (click)="selectConnection('following')"
           >
-            Deixar de seguir
+            Seguindo</button
+          ><button
+            natButton
+            [tone]="connection === 'friends' ? 'primary' : 'secondary'"
+            [attr.aria-pressed]="connection === 'friends'"
+            (click)="selectConnection('friends')"
+          >
+            Amigos
           </button>
+          @if (session.account() && session.account()?.id !== person.id) {
+            <label
+              ><input type="checkbox" [(ngModel)]="mutual" (ngModelChange)="reload()" /> Em comum
+              comigo</label
+            >
+          }
         </div>
       }
-      <div class="actions" role="group" aria-label="Relações">
-        <button
-          natButton
-          [tone]="connection === 'followers' ? 'primary' : 'secondary'"
-          [attr.aria-pressed]="connection === 'followers'"
-          (click)="selectConnection('followers')"
-        >
-          Seguidores</button
-        ><button
-          natButton
-          [tone]="connection === 'following' ? 'primary' : 'secondary'"
-          [attr.aria-pressed]="connection === 'following'"
-          (click)="selectConnection('following')"
-        >
-          Seguindo</button
-        ><button
-          natButton
-          [tone]="connection === 'friends' ? 'primary' : 'secondary'"
-          [attr.aria-pressed]="connection === 'friends'"
-          (click)="selectConnection('friends')"
-        >
-          Amigos
-        </button>
-        @if (session.account() && session.account()?.id !== person.id) {
-          <label
-            ><input type="checkbox" [(ngModel)]="mutual" (ngModelChange)="reload()" /> Em comum comigo</label
-          >
-        }
-      </div>
     } @else if (!username) {
       <p class="eyebrow">BOAS RECEITAS COMEÇAM COM PESSOAS</p>
       <h1>Conheça outras cozinhas</h1>
@@ -109,7 +119,7 @@ import { ImageGalleryComponent } from '../../media/presentation/image-gallery.co
     </ul>
     @if (busy()) {
       <p role="status">Buscando pessoas…</p>
-    } @else if (!people().length && !error()) {
+    } @else if (!people().length && !error() && !(recipesOnly && username)) {
       <p>Ainda não há pessoas nesta seleção.</p>
     }
     @if (hasMore() && !readFailed()) {
@@ -181,6 +191,7 @@ import { ImageGalleryComponent } from '../../media/presentation/image-gallery.co
   `,
 })
 export class PeoplePage {
+  readonly recipesOnly = inject(RECIPES_ONLY);
   readonly gate = inject(RetryGate);
   readonly readFailed = signal(false);
   private readonly api = inject(CommunityApi);
@@ -257,6 +268,7 @@ export class PeoplePage {
         const person = this.profile() ?? (await firstValueFrom(this.api.profile(this.username)));
         if (generation !== this.generation) return;
         this.profile.set(person);
+        if (this.recipesOnly) return;
         const result = await firstValueFrom(
           this.api.connections(
             person.id,

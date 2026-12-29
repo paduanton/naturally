@@ -1,4 +1,6 @@
 import { CanMatchFn, Routes } from '@angular/router';
+import { inject } from '@angular/core';
+import { RECIPES_ONLY } from './core/runtime-config';
 import { sessionGuard } from './features/identity/application/session-guard';
 import { recipeEditorGuard } from './features/recipes/application/recipe-editor.guard';
 
@@ -7,6 +9,8 @@ const validRecipeId: CanMatchFn = (_, segments) => {
   const id = segments[1].path;
   return /^[1-9][0-9]*$/.test(id) && Number.isSafeInteger(Number(id));
 };
+
+const integratedContent: CanMatchFn = () => !inject(RECIPES_ONLY);
 
 export const routes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'recipes' },
@@ -128,6 +132,7 @@ export const routes: Routes = [
   },
   {
     path: 'favorites',
+    canMatch: [integratedContent],
     title: 'Favoritos · Naturally',
     canActivate: [sessionGuard],
     loadComponent: () =>
@@ -135,12 +140,14 @@ export const routes: Routes = [
   },
   {
     path: 'rankings/:ranking',
+    canMatch: [integratedContent],
     title: 'Receitas da comunidade · Naturally',
     loadComponent: () =>
       import('./features/community/presentation/collections.page').then((m) => m.CollectionsPage),
   },
   {
     path: 'reports',
+    canMatch: [integratedContent],
     title: 'Fale conosco · Naturally',
     loadComponent: () => import('./features/community/presentation/report.page').then((m) => m.ReportPage),
   },

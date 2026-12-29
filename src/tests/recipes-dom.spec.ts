@@ -1,3 +1,4 @@
+import { RECIPES_ONLY } from '../app/core/runtime-config';
 import { ComponentFixture, DeferBlockBehavior, DeferBlockState, TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
@@ -83,9 +84,11 @@ describe('recipe DOM journeys', () => {
     expect(grid.querySelector('[role=status]')?.textContent).toContain('2 receitas exibidas');
   });
   let api: Record<string, ReturnType<typeof vi.fn>>;
+  let recipesOnly: boolean;
   let media: { images: ReturnType<typeof vi.fn>; asset: ReturnType<typeof vi.fn> };
   let account: ReturnType<typeof signal<{ id: number } | null>>;
   beforeEach(() => {
+    recipesOnly = false;
     api = {
       list: vi.fn().mockReturnValue(of({ data: [recipe], meta: { page: 1, per_page: 12, has_more: true } })),
       options: vi.fn().mockReturnValue(of(['other'])),
@@ -106,6 +109,7 @@ describe('recipe DOM journeys', () => {
       deferBlockBehavior: DeferBlockBehavior.Manual,
       providers: [
         provideRouter([]),
+        { provide: RECIPES_ONLY, useFactory: () => recipesOnly },
         { provide: RecipeApi, useValue: api },
         {
           provide: ActivatedRoute,
@@ -130,6 +134,36 @@ describe('recipe DOM journeys', () => {
     vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
   });
   afterEach(() => vi.restoreAllMocks());
+  it('keeps preparation and editing without unsupported media or social calls', async () => {
+    recipesOnly = true;
+    const editor = TestBed.createComponent(RecipeEditorPage);
+    await settle(editor);
+    const form = editor.componentInstance.form;
+    form.patchValue({
+      title: 'Arroz',
+      description: 'No forno',
+      youtube_video_url: 'https://example.test/video',
+      ingredients: [{ description: 'arroz', measure: '1 xícara' }],
+      instructions: [{ description: 'Cozinhe.' }],
+      tags: 'caseiro',
+    });
+    await editor.componentInstance.save();
+    editor.detectChanges();
+    expect(editor.nativeElement.querySelector('#video-error').textContent).toContain('HTTPS');
+    expect(api['create']).not.toHaveBeenCalled();
+    form.controls.youtube_video_url.setValue('https://music.youtube.com:443/watch?v=demo');
+    await editor.componentInstance.save();
+    for (const key of ['create', 'ingredients', 'tags', 'instructions'])
+      expect(api[key]).toHaveBeenCalledOnce();
+    const detail = TestBed.createComponent(RecipeDetailPage);
+    await settle(detail);
+    expect(detail.nativeElement.querySelector('nat-recipe-preparation')).not.toBeNull();
+    expect(
+      detail.nativeElement.querySelector('nat-image-gallery,nat-pdf-export,nat-recipe-community'),
+    ).toBeNull();
+    expect(media.images).not.toHaveBeenCalled();
+    expect(detail.nativeElement.textContent).toContain('Editar receita');
+  });
   it('submits discovery filters and retries failed pagination through buttons', async () => {
     const fixture = TestBed.createComponent(RecipeDirectoryPage);
     await settle(fixture);
