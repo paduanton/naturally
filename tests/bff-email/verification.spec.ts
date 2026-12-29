@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '../e2e/operations';
 import { mailLink } from '../e2e/mailpit';
+import { submitRegistration } from '../e2e/registration';
 
 const origin = 'http://localhost:4200';
 const verification = '/api/v1/auth/email/verify';
@@ -24,7 +25,7 @@ async function register(page: Page) {
   await page.getByLabel('E-mail', { exact: true }).fill(email);
   await page.getByLabel('Senha', { exact: true }).fill(password);
   await page.getByLabel('Confirme sua senha').fill(password);
-  await page.getByRole('button', { name: 'Criar conta', exact: true }).click();
+  await submitRegistration(page);
   await expect(page).toHaveURL(/\/account$/);
   return { username, password, email, link: await mailLink(email, verification + '/') };
 }

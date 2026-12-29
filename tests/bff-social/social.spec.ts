@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { test, expect } from '../e2e/operations';
 import { expectNotice, mailLink } from '../e2e/mailpit';
+import { submitRegistration } from '../e2e/registration';
 import {
   completePopup,
   confirmSocial,
@@ -164,7 +165,7 @@ test('BFF com Socialite · cancelamento, X sem e-mail e prova recebida no Mailpi
   await page.getByLabel('Seu nome', { exact: true }).fill('Pessoa social');
   await page.getByLabel('Nome de usuário', { exact: true }).fill(name);
   await expect(page.locator('#social-registration-email')).toHaveValue(email);
-  await page.getByRole('button', { name: 'Criar minha conta' }).click();
+  await submitRegistration(page, 'social');
   await expect(page).toHaveURL(/\/account$/);
   await expect(page.getByText(email, { exact: true })).toBeVisible();
   expect((await mailLink(email, '/auth/login')) === origin + '/auth/login').toBe(true);

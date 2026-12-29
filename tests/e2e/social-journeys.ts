@@ -1,11 +1,29 @@
 import { expect, type Page } from './operations';
 import { randomUUID } from 'node:crypto';
+import type { Response } from '@playwright/test';
+import { submitRegistration } from './registration';
 
 export async function completePopup(page: Page, label: string) {
-  const opened = page.waitForEvent('popup');
-  await page.getByRole('button', { name: label, exact: true }).click();
-  const popup = await opened;
-  await expect.poll(() => popup.isClosed()).toBe(true);
+  // Report only stages and HTTP statuses. OAuth URLs contain single-use proofs.
+  const stages: string[] = [];
+  const context = page.context();
+  const origin = new URL(page.url()).origin;
+  const observe = (response: Response) => {
+    const url = new URL(response.url());
+    if (url.origin !== origin) return;
+    if (url.pathname.endsWith('/callback')) stages.push('callback ' + response.status());
+    else if (response.request().isNavigationRequest()) stages.push('documento ' + response.status());
+    else if (url.pathname === '/api/v1/auth/me') stages.push('sessão ' + response.status());
+  };
+  context.on('response', observe);
+  try {
+    const opened = page.waitForEvent('popup');
+    await page.getByRole('button', { name: label, exact: true }).click();
+    const popup = await opened;
+    await expect.poll(() => (popup.isClosed() ? 'fechado' : 'aberto · ' + stages.join(', '))).toBe('fechado');
+  } finally {
+    context.off('response', observe);
+  }
 }
 
 export async function confirmSocial(page: Page) {
@@ -19,7 +37,7 @@ export async function socialAccount(page: Page, username: string) {
   await completePopup(page, 'Continuar com Google');
   await page.getByLabel('Seu nome', { exact: true }).fill('Pessoa social');
   await page.getByLabel('Nome de usuário', { exact: true }).fill(username);
-  await page.getByRole('button', { name: 'Criar minha conta', exact: true }).click();
+  await submitRegistration(page, 'social');
   await expect(page).toHaveURL(/\/account$/);
 }
 
