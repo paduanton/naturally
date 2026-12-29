@@ -1,0 +1,7 @@
+{
+  "apiBasePath": "/api/v1",
+  "version": "local-versioned",
+  "socialProviders": [],
+  "emailVerificationIntent": true,
+  "recipesOnly": true
+}

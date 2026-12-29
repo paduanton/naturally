@@ -52,6 +52,12 @@
             "development": {
               "optimization": false,
               "sourceMap": true
+            },
+            "versioned": {
+              "assets": [
+                { "glob": "**/*", "input": "public", "ignore": ["runtime-config.json"] },
+                { "glob": "runtime-config.json", "input": "tools/versioned", "output": "/" }
+              ]
             }
           },
           "defaultConfiguration": "production"

@@ -9,6 +9,7 @@
   },
   "scripts": {
     "start": "ng serve --host localhost",
+    "dev:versioned": "ng serve --host localhost --build-target naturally:build:development,versioned",
     "dev:mock": "node tools/dev.mjs",
     "mock": "node postman/mocks/naturally/default.cjs",
     "mock:postman": "postman mock run postman/mocks/naturally --port 4301",

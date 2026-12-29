@@ -4,6 +4,7 @@ export interface RuntimeConfig {
   readonly apiBasePath: '/api/v1';
   readonly version: string;
   readonly emailVerificationIntent?: boolean;
+  readonly recipesOnly?: boolean;
   readonly socialProviders: readonly ('google' | 'facebook' | 'x')[];
 }
 export const RUNTIME_CONFIG = new InjectionToken<RuntimeConfig>('RuntimeConfig');
@@ -13,9 +14,13 @@ export function parseRuntimeConfig(value: unknown): RuntimeConfig {
   const record = value as Record<string, unknown>;
   if (
     Object.keys(record).some(
-      (key) => !['apiBasePath', 'version', 'socialProviders', 'emailVerificationIntent'].includes(key),
+      (key) =>
+        !['apiBasePath', 'version', 'socialProviders', 'emailVerificationIntent', 'recipesOnly'].includes(
+          key,
+        ),
     ) ||
     ('emailVerificationIntent' in record && typeof record['emailVerificationIntent'] !== 'boolean') ||
+    ('recipesOnly' in record && typeof record['recipesOnly'] !== 'boolean') ||
     record['apiBasePath'] !== '/api/v1' ||
     typeof record['version'] !== 'string' ||
     !record['version'].trim() ||
@@ -29,6 +34,7 @@ export function parseRuntimeConfig(value: unknown): RuntimeConfig {
   return Object.freeze({
     apiBasePath: '/api/v1',
     version: record['version'],
+    ...(typeof record['recipesOnly'] === 'boolean' ? { recipesOnly: record['recipesOnly'] } : {}),
     ...(typeof record['emailVerificationIntent'] === 'boolean'
       ? { emailVerificationIntent: record['emailVerificationIntent'] }
       : {}),

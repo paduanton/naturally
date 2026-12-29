@@ -19,6 +19,8 @@ describe('runtime configuration', () => {
     expect(Object.isFrozen(parsed)).toBe(true);
     expect(Object.isFrozen(parsed.socialProviders)).toBe(true);
     expect(parsed.emailVerificationIntent).toBeUndefined();
+    expect(parsed.recipesOnly).toBeUndefined();
+    expect(parseRuntimeConfig({ ...config, recipesOnly: true }).recipesOnly).toBe(true);
     expect(parseRuntimeConfig({ ...config, emailVerificationIntent: true }).emailVerificationIntent).toBe(
       true,
     );
@@ -31,6 +33,7 @@ describe('runtime configuration', () => {
     { ...config, version: '' },
     { ...config, version: 1 },
     { ...config, emailVerificationIntent: 'true' },
+    { ...config, recipesOnly: 'false' },
     { ...config, socialProviders: 'google' },
     { ...config, socialProviders: ['unknown'] },
     { ...config, socialProviders: [['google']] },
