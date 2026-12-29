@@ -54,6 +54,8 @@ try {
   assert.equal(index.status, 200);
   assert.match(index.headers.get('cache-control'), /no-cache/);
   const html = await index.text();
+  assert.doesNotMatch(html, /<script\b(?![^>]*\bsrc=)[^>]*>/i, 'No inline bootstrap scripts');
+  assert.doesNotMatch(html, /data-beasties-media|\bonload=/i, 'Styles must work with script-src self');
   for (const pattern of [/src="(main-[\w-]+\.js)"/, /href="(styles-[\w-]+\.css)"/]) {
     const asset = html.match(pattern)?.[1];
     assert.ok(asset, 'Expected a fingerprinted Angular entry point');
@@ -92,7 +94,24 @@ try {
     assert.match(response.headers.get('content-type'), /text\/html/);
     assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
     assert.equal(response.headers.get('cross-origin-opener-policy'), 'same-origin-allow-popups');
-    assert.match(response.headers.get('content-security-policy'), /script-src 'self'/);
+    const policy = response.headers.get('content-security-policy');
+    for (const rule of [
+      "script-src 'self'",
+      "script-src-attr 'none'",
+      "frame-src 'none'",
+      "object-src 'none'",
+      "frame-ancestors 'none'",
+      "connect-src 'self'",
+      "form-action 'self'",
+    ]) {
+      assert.ok(
+        policy
+          ?.split(';')
+          .map((value) => value.trim())
+          .includes(rule),
+        rule,
+      );
+    }
     assert.equal(response.headers.get('referrer-policy'), 'no-referrer');
     assert.ok((await response.text()) === html, `SPA shell on ${path}`);
   }
@@ -119,6 +138,12 @@ try {
   assert.equal(confirm.status, 503, 'Email confirmation belongs to the BFF');
   assert.match(confirm.headers.get('content-type'), /application\/problem\+json/);
   assert.equal((await fetch(`${origin}/missing.js`)).status, 404, 'Missing assets cannot return index.html');
+  const probe = await fetch(origin + '/api/v1/log-probe?proof=synthetic-marker');
+  assert.equal(probe.status, 503);
+  await probe.arrayBuffer();
+  const access = docker(['logs', id]);
+  assert.match(access, /^GET 503 \d+ [\d.]+\r?$/m, 'Expected a minimal access log entry');
+  assert.ok(!/log-probe|synthetic-marker/.test(access), 'Access log must omit paths and query strings');
   assert.equal(docker(['exec', id, 'id', '-u']), '101');
   console.log(local ? 'Mounted local bundle passed.' : 'Packaged image passed.');
   console.log('Health, runtime config, cache, deep links, headers, API boundary and non-root passed.');

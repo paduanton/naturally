@@ -52,6 +52,7 @@ jobs:
       - run: npm run build
       - run: npm run build-storybook
       - run: npx playwright install --with-deps chromium firefox webkit
+      - run: npm run test:browser-build
       - run: npm run test:stories
       - run: npm run test:e2e
       - run: npm run contracts:observed -- --mock
