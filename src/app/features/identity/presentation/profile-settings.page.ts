@@ -128,7 +128,13 @@ import { ReauthenticationComponent } from './reauthentication.component';
               />
             }
           }
-          <button natButton tone="secondary" [disabled]="loading()" (click)="loadPhones()">
+          <button
+            natButton
+            class="refresh-phones"
+            tone="secondary"
+            [disabled]="loading()"
+            (click)="loadPhones()"
+          >
             Atualizar telefones
           </button>
         </section>
@@ -155,6 +161,9 @@ import { ReauthenticationComponent } from './reauthentication.component';
     }
   </section>`,
   styles: `
+    .refresh-phones {
+      margin-top: 1rem;
+    }
     .settings {
       max-width: 800px;
       margin: 2rem auto;

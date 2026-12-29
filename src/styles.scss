@@ -24,8 +24,11 @@
   --text: #2f2926;
   --text-muted: #6b605a;
   --border: #e5d7cd;
+  --control-border: #92827a;
   --danger: #9f3025;
   --radius: 0.65rem;
+  --card-radius: 1.2rem;
+  --control-height: 48px;
   --font-ui: 'Manrope', system-ui, sans-serif;
   --font-editorial: 'Lora', Georgia, serif;
 }
@@ -43,29 +46,52 @@ a {
   text-underline-offset: 0.2em;
 }
 button,
+textarea,
+select,
 input {
   font: inherit;
 }
 button,
 a,
+select,
+textarea,
 input {
   touch-action: manipulation;
 }
 :focus-visible {
   outline: 3px solid var(--action);
   outline-offset: 4px;
+  scroll-margin-block: 1rem;
 }
-input {
+input,
+textarea,
+select {
   width: 100%;
-  min-height: 48px;
-  border: 1px solid #998981;
+  min-width: 0;
+  min-height: var(--control-height);
+  border: 1px solid var(--control-border);
   border-radius: var(--radius);
   padding: 0.65rem 0.85rem;
   color: var(--text);
   background: var(--surface);
 }
-input[aria-invalid='true'] {
+textarea {
+  resize: vertical;
+}
+input::placeholder,
+textarea::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+:is(input, select, textarea)[aria-invalid='true'] {
   border-color: var(--danger);
+}
+@media (max-width: 720px) {
+  input:not([type='checkbox']),
+  textarea,
+  select {
+    font-size: 1rem;
+  }
 }
 form {
   display: grid;
@@ -77,7 +103,9 @@ form {
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
-  min-height: 48px;
+  min-height: var(--control-height);
+  text-align: center;
+  overflow-wrap: anywhere;
   padding: 0.7rem 1.25rem;
   background: var(--action);
   color: white;
@@ -92,8 +120,10 @@ form {
   color: var(--action);
 }
 .button:disabled {
-  opacity: 0.6;
-  cursor: wait;
+  color: var(--text-muted);
+  background: var(--background);
+  border-color: var(--border);
+  cursor: not-allowed;
 }
 .button:hover:not(:disabled) {
   filter: brightness(0.95);

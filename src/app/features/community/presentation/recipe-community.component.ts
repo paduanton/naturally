@@ -218,16 +218,6 @@ import { ImageGalleryComponent } from '../../media/presentation/image-gallery.co
       min-height: 1.2rem;
       accent-color: var(--action);
     }
-    textarea,
-    select {
-      width: 100%;
-      min-width: 0;
-      font: inherit;
-      padding: 0.7rem;
-      border: 1px solid #998981;
-      border-radius: var(--radius);
-      background: var(--surface);
-    }
     article button,
     details button {
       background: none;

@@ -27,10 +27,10 @@ import { ButtonDirective } from '../../../shared/ui/atoms/button.directive';
           }
         </dd>
       </dl>
-      <p>
-        <a routerLink="/settings/profile">Editar perfil e contatos</a> ·
+      <div class="settings">
+        <a routerLink="/settings/profile">Editar perfil e contatos</a>
         <a routerLink="/settings/security">Segurança e sessões</a>
-      </p>
+      </div>
       <button natButton tone="secondary" (click)="logout()" [disabled]="busy()">
         {{ busy() ? 'Saindo…' : 'Sair da conta' }}
       </button>
@@ -46,14 +46,37 @@ import { ButtonDirective } from '../../../shared/ui/atoms/button.directive';
   styles: `
     .account {
       max-width: 680px;
-      margin: 3rem auto;
-      padding: 2rem;
+      margin: clamp(0.5rem, 4vw, 3rem) auto;
+      padding: clamp(1.25rem, 4vw, 2rem);
+      overflow-wrap: anywhere;
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 1.5rem;
     }
     h1 {
-      font: 2.5rem var(--font-editorial);
+      font: clamp(2rem, 5vw, 2.5rem)/1.2 var(--font-editorial);
+      margin: 0.6rem 0;
+    }
+    .settings {
+      display: grid;
+      margin-bottom: 1.5rem;
+      border-top: 1px solid var(--border);
+    }
+    .settings a {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      min-height: 52px;
+      gap: 1rem;
+      border-bottom: 1px solid var(--border);
+      font-weight: 700;
+      text-decoration: none;
+    }
+    .settings a::after {
+      content: '→' / '';
+    }
+    .settings a:hover {
+      text-decoration: underline;
     }
     dl {
       display: grid;

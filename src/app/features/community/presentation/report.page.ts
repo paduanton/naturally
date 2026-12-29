@@ -72,14 +72,6 @@ import { toApiProblem } from '../../../core/api-problem';
       display: grid;
       gap: 0.5rem;
     }
-    textarea,
-    select {
-      font: inherit;
-      padding: 0.75rem;
-      background: var(--surface);
-      border: 1px solid #998981;
-      border-radius: var(--radius);
-    }
     small {
       color: var(--text-muted);
     }

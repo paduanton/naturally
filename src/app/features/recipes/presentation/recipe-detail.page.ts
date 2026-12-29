@@ -88,6 +88,9 @@ import { RecipePreparationComponent } from './recipe-preparation.component';
       margin: 1rem auto;
       overflow-wrap: anywhere;
     }
+    .detail:has(> p[role='status']) {
+      min-height: 100svh;
+    }
     header {
       margin: 2rem 0;
     }
@@ -110,9 +113,28 @@ import { RecipePreparationComponent } from './recipe-preparation.component';
       margin: 1.5rem 0;
     }
     .facts {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      text-align: center;
+      gap: 0.75rem;
+      font-weight: 700;
+      background: var(--brand-tint);
+      border-radius: var(--radius);
       padding: 1rem;
-      border-block: 1px solid var(--border);
       font-size: 0.9rem;
+    }
+    @media (max-width: 640px) {
+      .facts {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        font-size: 0.85rem;
+        padding: 0.85rem 0.5rem;
+      }
+      header {
+        margin: 1rem 0;
+      }
+      h1 {
+        font-size: clamp(2rem, 9vw, 2.5rem);
+      }
     }
     .notes {
       white-space: pre-wrap;

@@ -342,14 +342,6 @@ type SaveStep = 'informações' | 'ingredientes' | 'preparo' | 'tags';
       gap: 0.4rem;
       font-size: 0.9rem;
     }
-    textarea,
-    select {
-      font: inherit;
-      padding: 0.7rem;
-      border: 1px solid #998981;
-      border-radius: var(--radius);
-      background: var(--surface);
-    }
     .columns {
       display: grid;
       grid-template-columns: 1fr 1fr;

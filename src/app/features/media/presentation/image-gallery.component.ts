@@ -88,7 +88,9 @@ import { toApiProblem } from '../../../core/api-problem';
       }
     </dialog>
     @if (loading()) {
-      <p role="status">Carregando imagens…</p>
+      <p role="status" [class.cover-loading]="kind() === 'recipes' && !images().length">
+        Carregando imagens…
+      </p>
     } @else if (!images().length && !message()) {
       <p class="empty">Ainda não há imagens nesta publicação.</p>
     }
@@ -147,6 +149,18 @@ import { toApiProblem } from '../../../core/api-problem';
     }
   </section>`,
   styles: `
+    :host {
+      --photo-height: 260px;
+    }
+    .cover-loading {
+      display: grid;
+      place-items: center;
+      margin: 0;
+      min-height: var(--photo-height);
+      border-radius: 1rem;
+      background: var(--brand-tint);
+      color: var(--text-muted);
+    }
     .open {
       display: block;
       background: none;
@@ -205,10 +219,15 @@ import { toApiProblem } from '../../../core/api-problem';
       min-width: min(80%, 400px);
       scroll-snap-align: start;
     }
+    .images figure:only-child,
+    .images figure:only-child .open,
+    .images figure:only-child img {
+      width: 100%;
+    }
     .images img {
       display: block;
       max-width: 100%;
-      height: 260px;
+      height: var(--photo-height);
       object-fit: cover;
       border-radius: 1rem;
     }
