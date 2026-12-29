@@ -1,4 +1,4 @@
-import { chromium } from '@playwright/test';
+import { chromium, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { resolve, sep } from 'node:path';
 
@@ -6,8 +6,50 @@ const directory = resolve('storybook-static');
 const index = JSON.parse(await readFile(resolve(directory, 'index.json'), 'utf8'));
 const stories = Object.values(index.entries).filter((entry) => entry.type === 'story');
 if (!stories.length) throw new Error('The built Storybook contains no stories');
-const browser = await chromium.launch();
+
 const failed = [];
+const interactions = new Map([
+  [
+    'identity-organisms-accountform--default',
+    async (root) => {
+      await root.getByRole('button', { name: 'Salvar perfil' }).press('Enter');
+      const field = root.getByLabel('Seu nome');
+      await expect(field).toBeFocused();
+      await expect(field).toHaveAttribute('aria-invalid', 'true');
+    },
+  ],
+  [
+    'recipes-organisms-preparation--default',
+    async (root) => {
+      await root.getByRole('checkbox').first().press('Space');
+      await expect(root.getByRole('status')).toContainText('1 de');
+      const reading = root.getByRole('button', { name: 'Leitura ampliada' });
+      await reading.press('Enter');
+      await expect(reading).toHaveAttribute('aria-pressed', 'true');
+      await root.getByRole('button', { name: 'Limpar marcações' }).press('Enter');
+      await expect(root.getByRole('status')).toContainText('0 de');
+    },
+  ],
+  [
+    'recipes-organisms-recipegrid--ranking',
+    async (root) => {
+      await expect(root.locator('nat-recipe-card')).toHaveCount(2);
+      await expect(root.getByText('1º lugar')).toBeVisible();
+    },
+  ],
+  [
+    'recipes-organisms-recipegrid--next-page',
+    async (root) => {
+      await expect(root.locator('[aria-busy="true"] nat-recipe-card')).toHaveCount(2);
+      await expect(root.getByRole('status')).toContainText('Carregando receitas');
+    },
+  ],
+]);
+for (const key of interactions.keys()) {
+  if (!stories.some(({ id }) => id === key)) throw new Error('Missing interaction story ' + key);
+}
+
+const browser = await chromium.launch();
 try {
   const page = await browser.newPage({ reducedMotion: 'reduce' });
   // Exercise the built catalog without an external server or hitting a live API.
@@ -38,6 +80,8 @@ try {
             'No preview',
         );
       }
+      await interactions.get(id)?.(page.locator('#storybook-root'));
+      if (errors.length) throw new Error(errors.join(', '));
     } catch (error) {
       failed.push(id);
       console.error(id, error.message.slice(0, 220));
