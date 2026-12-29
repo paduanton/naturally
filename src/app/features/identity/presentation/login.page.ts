@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { focusFirstInvalid } from './form-focus';
+import { ElementRef, ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ApiProblem, toApiProblem } from '../../../core/api-problem';
@@ -83,6 +84,7 @@ import { unicodeLength } from '../application/unicode-length';
   </nat-auth-layout>`,
 })
 export class LoginPage {
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly retryGate = inject(RetryGate);
   private readonly session = inject(SessionStore);
   private readonly router = inject(Router);
@@ -116,7 +118,10 @@ export class LoginPage {
   async submit(): Promise<void> {
     if (this.busy() || this.unavailable() || this.retryGate.blocked()) return;
     this.form.markAllAsTouched();
-    if (this.form.invalid) return;
+    if (this.form.invalid) {
+      focusFirstInvalid(this.host.nativeElement, this.form);
+      return;
+    }
     this.busy.set(true);
     this.problem.set(null);
     this.unconfirmed.set(false);

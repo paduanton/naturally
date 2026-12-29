@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { focusFirstInvalid } from './form-focus';
+import { ElementRef, ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { safeReturnUrl } from '../domain/account';
@@ -77,6 +78,7 @@ import { unicodeLength } from '../application/unicode-length';
   </nat-auth-layout>`,
 })
 export class RegisterPage {
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly retryGate = inject(RetryGate);
   private readonly session = inject(SessionStore);
   private readonly router = inject(Router);
@@ -155,7 +157,10 @@ export class RegisterPage {
     this.form.controls.password_confirmation.updateValueAndValidity();
     if (this.form.controls.password.value !== this.form.controls.password_confirmation.value)
       this.form.controls.password_confirmation.setErrors({ mismatch: true });
-    if (this.form.invalid) return;
+    if (this.form.invalid) {
+      focusFirstInvalid(this.host.nativeElement, this.form);
+      return;
+    }
     this.busy.set(true);
     this.problem.set(null);
     try {

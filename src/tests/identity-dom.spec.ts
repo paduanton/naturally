@@ -168,6 +168,9 @@ describe('identity interactions through rendered controls', () => {
   it('submits local login, retries unavailable session and logs out through actual controls', async () => {
     const fixture = TestBed.createComponent(LoginPage);
     fixture.detectChanges();
+    await submit(fixture, 'login');
+    expect(document.activeElement?.id).toBe('login');
+    expect(session.login).not.toHaveBeenCalled();
     input(fixture, 'login', account.username);
     input(fixture, 'password', password);
     await submit(fixture, 'login');
@@ -194,10 +197,12 @@ describe('identity interactions through rendered controls', () => {
     input(fixture, 'password_confirmation', '🍲'.repeat(8));
     await submit(fixture, 'name');
     expect(session.register).not.toHaveBeenCalled();
+    expect(document.activeElement?.id).toBe('password');
     input(fixture, 'password', 'different password');
     input(fixture, 'password_confirmation', password);
     await submit(fixture, 'name');
     expect(session.register).not.toHaveBeenCalled();
+    expect(document.activeElement?.id).toBe('password_confirmation');
     input(fixture, 'password', password);
     await submit(fixture, 'name');
     expect(session.register).toHaveBeenCalledWith(

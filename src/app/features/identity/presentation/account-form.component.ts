@@ -1,3 +1,4 @@
+import { focusFirstInvalid } from './form-focus';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -103,11 +104,7 @@ export class AccountFormComponent implements OnChanges {
         confirmation.setErrors({ ...confirmation.errors, mismatch: true });
     }
     if (this.form.valid) this.submitted.emit(this.form.getRawValue());
-    else {
-      const invalid = Object.keys(this.form.controls).find((key) => this.form.controls[key].invalid);
-      if (invalid)
-        this.host.nativeElement.querySelector<HTMLInputElement>(`[id="${this.formId}-${invalid}"]`)?.focus();
-    }
+    else focusFirstInvalid(this.host.nativeElement, this.form, this.formId + '-');
   }
   clearCredentials(): void {
     for (const field of this.fields) if (field.type === 'password') this.form.controls[field.key].reset();
