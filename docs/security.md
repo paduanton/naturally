@@ -53,6 +53,20 @@ Angular e não autorizam scripts inline. COOP usa same-origin-allow-popups para 
 jornada social; COEP não é imposto sem requisito/teste compatível. TLS/HSTS são
 responsabilidade da origem pública e devem ser comprovados em staging.
 
+## Compatibilidade entre build e CSP
+
+A extração de CSS crítico do Angular gerava um atributo de evento inline no HTML.
+Com a política de produção, a folha global permanecia restrita à impressão.
+Mantenha `inlineCritical: false` e a minificação. O navegador deve aplicar o CSS
+externo sem handlers inline. A aplicação usa links externos para vídeos e
+dispensa frames. `script-src-attr` e `frame-src` ficam em `'none'`.
+
+Após `npm run build`, execute `npm run test:browser-build` para conferir o
+pacote com os cabeçalhos locais e o mock. O teste de container confere o
+Nginx separadamente. O log de acesso do Nginx registra apenas método, status,
+bytes e duração. Verifique separadamente os logs de erro, gateway e BFF antes
+de publicar, inclusive ao seguir links de conta e de recuperação.
+
 ## Limitações ainda externas
 
 Segurança da implementação BFF, configuração de providers, certificado, RBAC real,

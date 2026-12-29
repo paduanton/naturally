@@ -98,18 +98,39 @@ sintéticas do ambiente local. O mock entrega as imagens como assets PNG da API.
 O Storybook compartilha esses arquivos pelo caminho local `/fixtures`. A imagem
 de produção contém apenas a aplicação e seus recursos públicos.
 
+## Listas, formulários e navegação
+
+O organismo `Recipes/Organisms/RecipeGrid` recebe receitas, indicador de busca
+e, opcionalmente, posições do ranking. Descoberta e coleções escolhem filtros,
+paginação e mensagens de erro ou vazio. Use `InitialLoad` para reservar espaço
+antes do primeiro resultado e `NextPage` para manter os cards durante a
+paginação. `Results` e `Ranking` mostram as duas apresentações. O leitor de
+tela recebe um único anúncio de estado. Os esqueletos são decorativos.
+
+O link do título cobre a foto e o card, inclusive antes de a imagem carregar.
+O link do autor segue independente e o teclado percorre um destino de cada vez.
+Em formulários de identidade, o primeiro campo inválido recebe foco na ordem
+visual. Cada controle deve ter um ID estável e referenciar sua mensagem de erro.
+Para campos compartilhados, inclua o prefixo da instância.
+
+## Verificação do catálogo e das telas
+
 `npm run catalog:check` verifica os metadados e imports das stories contra as
 classes Angular. Depois de `npm run build-storybook`, `npm run test:stories`
-abre cada exemplo compilado no Chromium. A suíte `npm run test:e2e` também avalia
-fluxos públicos com axe, teclado e movimento reduzido em 390 e 1440 px.
+abre cada exemplo compilado no Chromium. Verifica também o foco de AccountForm,
+as marcações e a leitura ampliada de Preparation, o ranking e a paginação de
+RecipeGrid. A ausência de um exemplo com verificação específica falha no CI.
+A suíte `npm run test:e2e` avalia telas públicas e privadas com axe e movimento
+reduzido em 320, 390, 768 e 1440 px. Há jornadas próprias de teclado.
 Execute também `npm run test:browsers` para repetir o subconjunto de acessibilidade,
 receitas e verificação em Firefox e WebKit com mock.
 
-Para regressão visual, `npm run test:visual` compara as páginas públicas de login
-e descoberta com as referências de `tests/visual/baselines/win32`. O job usa
+Para regressão visual, `npm run test:visual` compara login, cadastro, conta,
+descoberta, busca vazia, detalhe e editor em 390, 768 e 1440 px com as
+referências de `tests/visual/baselines/win32`. O job usa
 Chromium no Windows para manter a rasterização das fontes consistente. O teste
 espera o carregamento das fontes e de cada fotografia, inclusive fora da área
 visível. A tolerância é de 0,1% dos pixels. Revise diferenças localmente em
 `test-results/visual` antes de substituir qualquer referência. O CI nunca aceita
 novas imagens automaticamente. Uma mudança intencional exige revisar a página
-inteira nos dois tamanhos e incluir as imagens correspondentes no mesmo lote.
+inteira nos três tamanhos e incluir as imagens correspondentes no mesmo lote.

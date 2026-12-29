@@ -1,5 +1,58 @@
 # Naturally — estado da modernização
 
+## Etapas 8.1 a 8.4 · revisão local do frontend · 29/12/2026
+
+Em `master` sobre `f04d58c`, America/Sao_Paulo. A [execução anterior](https://github.com/paduanton/naturally/actions/runs/52436224456)
+refere-se a C94–C99. Os lotes C100–C106 foram aprovados para commit
+e push em `master`. O plano da raiz segue
+ignorado. Nenhum arquivo do backend foi alterado.
+
+| Lote aprovado | Escopo |
+|---|---|
+| C100 | Corrigir carregamento de CSS sob CSP, limitar o log de acesso e testar o pacote e seus orçamentos no CI. |
+| C101 | Ajustar navegação, controles, conta, detalhe e espaço reservado para a galeria. |
+| C102 | Compartilhar a grade de receitas, estados de carregamento e ranking entre descoberta e coleções. |
+| C103 | Levar o foco ao primeiro campo inválido de identidade, com testes de DOM. |
+| C104 | Conferir interações no Storybook, acessibilidade pública e privada e navegação por teclado. |
+| C105 | Ampliar a regressão visual para sete telas em três larguras. |
+| C106 | Registrar a auditoria, limites das medições, segurança e próximos passos. |
+
+Consulte a [auditoria local](frontend-audit.md) para método, medições e
+critérios de aceite. Mapa por arquivo em `.cache/revisao-commits/proposta-C100-C106.csv`.
+Validação em Windows, Node 26.15.0, mock local, sem integração real nesta rodada.
+
+- Lint, formatação, tipagem da aplicação e dos testes Playwright alterados
+  passaram. Contratos verificados com seis testes, 73 operações OpenAPI,
+  13 provisórias e 80 chamadas diretas. Mock aprovado em 24/24 testes.
+- `npm run test:coverage` passou 393/393. Linhas 99,54%, instruções 98,95%,
+  funções 99,39% e ramificações 97,10%. O mínimo de 90% foi verificado
+  globalmente e em cada um dos 59 arquivos elegíveis.
+- Build de produção, seis medições no Chromium e smoke em Nginx com
+  montagem local aprovados. Gitleaks aprovou a árvore atual e confirmou
+  uma ocorrência no histórico. Ver [pendência do responsável](security.md).
+- `npm run test:e2e` passou em 40/40. `npm run contracts:observed -- --mock`
+  confirmou 80/80 no Chromium.
+- `npm run test:browsers` passou em 70/70, com 35 jornadas por navegador.
+  `npm run contracts:observed -- --browsers` confirmou respostas 2xx em
+  80/80 chamadas diretas no Firefox e 80/80 no WebKit com mock.
+- Catálogo verificado em 31/31 componentes e diretivas. O Chromium renderizou
+  71/71 stories e passou as verificações de interação e estado em quatro delas.
+- [Comparação do BFF local](backend-gaps.md) até `8476b52`. Só o candidato
+  corresponde aos quatro snapshots. HEAD e árvore retornaram divergências.
+
+- `npm run test:visual` passou 9/9 no Chromium, comparando as 21 imagens
+  em Windows sem atualizar as referências.
+
+O resultado do CI de C100–C106 deve ser conferido na execução do push de C106.
+Logs locais em `.cache/quality105.log`, `.cache/prod105.log`,
+`.cache/smoke106.log`, `.cache/journeys105.log` e `.cache/visual106.log`.
+
+O próximo passo de integração exige comparar os contratos e as rotas de
+uma revisão integrada versionada e executar as jornadas no mesmo BFF isolado.
+Manter `emailVerificationIntent` desativado até verificar o destino. Faltam
+aceite manual com tecnologias assistivas, confirmação sobre a credencial
+histórica, provedores reais, métricas de campo, homologação e promoção em AKS.
+
 ## Etapa 8 · nova revisão de Identity e cobertura das integrações · 28/12/2026
 
 Base do frontend em `master` até `10e27f5`, com

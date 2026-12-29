@@ -1,5 +1,28 @@
 # Lacunas e propostas para o BFF
 
+## Conferência local de 29/12/2026 · etapas 8.1 a 8.4
+
+O HEAD local `8476b52` acrescentou o guia `docs/frontend-auth-integration.md`.
+Comparado com `1c22d61`, os demais arquivos alterados são `docs/identity.md`,
+`docs/runtime.md` e `runtime/tests/Integration/PublicAuthorsTest.php`.
+O código de execução e o OpenAPI de Identity continuam iguais. A validação
+anterior com o BFF isolado permanece atribuída a `1c22d61`. Nenhuma inferência
+sobre o remoto ou o ambiente publicado foi feita nesta conferência.
+
+O comparador usa como base os quatro snapshots integrados. Para reproduzir a
+conferência, execute `node tools/contracts/compare.mjs` com um alvo por vez.
+
+| Alvo | Resultado e consequência |
+|---|---|
+| `head` | Código 1. Só existe Identity (`e20211568cc1…`), com as diferenças de confirmação de e-mail e retorno OAuth já tratadas em `contracts/identity-versioned.json`. |
+| `worktree` | Código 1. Falta Community Reads, Identity diverge, Media omite as três operações de PDF e Recipes coincide. Não misturar essa árvore aos snapshots. |
+| `candidate` | Código 0. Os quatro hashes coincidem. A revisão continua sendo a base integrada do mock. |
+
+Continuar com o botão explícito de confirmação no destino compatível,
+preservando o fluxo de visitante e CSRF. Antes de habilitar a opção em
+outro ambiente, conferir o contrato, o link emitido e a jornada pelo navegador.
+O próximo marco é uma revisão integrada versionada de conteúdo e identidade.
+
 ## Conferência de 28/12/2026 · após C93
 
 O Git local e o ramo remoto `feature/modernize-naturally` coincidem em
