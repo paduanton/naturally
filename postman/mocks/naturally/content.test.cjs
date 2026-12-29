@@ -160,11 +160,25 @@ test('creation and sectional saves preserve partial work and enforce ownership',
   assert.equal((await browser.request(`/recipes/${id}/tags`, 'PUT', { tags: ['caseiro'] })).status, 200);
   assert.equal((await browser.request(`/recipes/${id}`, 'PATCH', { title: 'Novo título' })).status, 200);
   assert.equal((await browser.request('/recipes/1', 'PATCH', { title: 'Sem permissão' })).status, 404);
-  assert.equal(
-    (await browser.request('/recipes', 'POST', { ...metadata, youtube_video_url: 'https://evil.test' }))
-      .status,
-    422,
-  );
+  for (const video of [
+    'https://evil.test',
+    'https://youtube.com:444/watch',
+    'https://youtu.be/a b',
+    'https://[',
+    'https://@youtu.be/demo',
+    'https:///youtu.be/demo',
+    'https://%79outube.com/watch',
+    'https://youtu.be/a\u0001b',
+    'https://youtu.be/a\u007fb',
+  ]) {
+    const response = await browser.request('/recipes', 'POST', { ...metadata, youtube_video_url: video });
+    assert.equal(response.status, 422);
+  }
+  const videoRecipe = await browser.request('/recipes', 'POST', {
+    ...metadata,
+    youtube_video_url: 'https://music.youtube.com:443/watch?v=demo',
+  });
+  assert.equal(videoRecipe.status, 201);
   assert.equal((await browser.request(`/recipes/${id}`, 'DELETE')).status, 204);
   assert.equal((await browser.request(`/recipes/${id}`)).status, 404);
 });

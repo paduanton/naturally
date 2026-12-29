@@ -634,13 +634,18 @@ async function handleContent({ req, res, url, body, session, context, send, prob
 }
 function validVideo(value) {
   if (value == null) return true;
+  if (
+    typeof value !== 'string' ||
+    !/^https:\/\/[^/?#@%]+(?:[/?#]|$)/u.test(value) ||
+    Buffer.byteLength(value) > 2048 ||
+    /[\\\u0000-\u0020\u007f]/u.test(value)
+  )
+    return false;
   try {
     const url = new URL(value);
     return (
-      url.protocol === 'https:' &&
-      ['youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtu.be'].includes(url.hostname) &&
-      !url.username &&
-      !url.password
+      !url.port &&
+      (url.hostname === 'youtube.com' || url.hostname === 'youtu.be' || url.hostname.endsWith('.youtube.com'))
     );
   } catch {
     return false;

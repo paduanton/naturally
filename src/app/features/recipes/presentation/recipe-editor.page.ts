@@ -4,7 +4,14 @@ import { AbstractControl, FormArray, FormBuilder, ReactiveFormsModule, Validator
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { RecipeApi } from '../data-access/recipe-api';
-import { categoryLabels, mealLabels, RecipeInput, recipeDuration, recipeServings } from '../domain/recipe';
+import {
+  categoryLabels,
+  mealLabels,
+  RecipeInput,
+  recipeDuration,
+  recipeServings,
+  validVideoUrl,
+} from '../domain/recipe';
 import { RecipePreparationComponent } from './recipe-preparation.component';
 import { ApiProblem, toApiProblem } from '../../../core/api-problem';
 import { ButtonDirective } from '../../../shared/ui/atoms/button.directive';
@@ -112,9 +119,15 @@ type SaveStep = 'informações' | 'ingredientes' | 'preparo' | 'tags';
               >Vídeo no YouTube (opcional)<input
                 type="url"
                 formControlName="youtube_video_url"
+                [attr.aria-invalid]="videoError ? 'true' : null"
+                [attr.aria-describedby]="videoError ? 'video-error' : null"
                 placeholder="https://www.youtube.com/watch?..."
-                maxlength="2048" /></label
-            ><label
+                maxlength="2048"
+            /></label>
+            @if (videoError) {
+              <p role="alert" id="video-error">Use um link HTTPS do YouTube ou youtu.be.</p>
+            }
+            <label
               >Observações (opcional)<textarea formControlName="notes" rows="3" maxlength="65535"></textarea>
             </label>
           </fieldset>
@@ -411,12 +424,22 @@ export class RecipeEditorPage {
     meal_type: ['other'],
     cost: [1],
     complexity: [1],
-    youtube_video_url: [''],
+    youtube_video_url: [
+      '',
+      (control: AbstractControl<string>) => {
+        const video = control.value.trim();
+        return !video || validVideoUrl(video) ? null : { video: true };
+      },
+    ],
     notes: [''],
     ingredients: this.ingredients,
     instructions: this.instructions,
     tags: [''],
   });
+  get videoError(): boolean {
+    const field = this.form.controls.youtube_video_url;
+    return field.touched && field.invalid;
+  }
   readonly previewData = signal<
     (ReturnType<typeof this.form.getRawValue> & { time: string; servings: string }) | null
   >(null);

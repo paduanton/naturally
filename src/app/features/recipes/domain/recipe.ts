@@ -64,9 +64,30 @@ export function list<T>(value: unknown, parse: (item: unknown) => T): T[] {
   if (!Array.isArray(value)) throw new Error('Lista inválida.');
   return value.map(parse);
 }
+export function validVideoUrl(value: string): boolean {
+  // Check the original authority before URL normalizes extra slashes or empty credentials.
+  if (
+    !/^https:\/\/[^/?#@%]+(?:[/?#]|$)/u.test(value) ||
+    new TextEncoder().encode(value).length > 2048 ||
+    // eslint-disable-next-line no-control-regex
+    /[\\\u0000-\u0020\u007f]/u.test(value)
+  )
+    return false;
+  try {
+    const url = new URL(value);
+    return (
+      !url.port &&
+      (url.hostname === 'youtu.be' || url.hostname === 'youtube.com' || url.hostname.endsWith('.youtube.com'))
+    );
+  } catch {
+    return false;
+  }
+}
 export function parseRecipe(value: unknown): Recipe {
   const v = record(value),
     author = record(v['author']);
+  const video = v['youtube_video_url'] === null ? null : text(v['youtube_video_url']);
+  if (video !== null && !validVideoUrl(video)) throw new Error('Link de vídeo inválido.');
   if (
     !Number.isInteger(v['cooking_time_seconds']) ||
     Number(v['cooking_time_seconds']) < 0 ||
@@ -94,7 +115,7 @@ export function parseRecipe(value: unknown): Recipe {
     yields: text(v['yields']),
     cost: Number(v['cost']),
     complexity: Number(v['complexity']),
-    youtube_video_url: v['youtube_video_url'] === null ? null : text(v['youtube_video_url']),
+    youtube_video_url: video,
     notes: v['notes'] === null ? null : text(v['notes']),
     created_at: text(v['created_at']),
     updated_at: text(v['updated_at']),
