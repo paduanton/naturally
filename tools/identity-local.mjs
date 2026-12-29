@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto';
 import { compose, contract, revision, root } from './contracts/identity-revision.mjs';
 import { openApiOperations, laravelOperations, pathOperations } from './contracts/routes.mjs';
 import { unresolvedReferences } from './contracts/references.mjs';
+import recipes from '../contracts/recipes-versioned.json' with { type: 'json' };
 
 const action = process.argv[2];
 assert(['prepare', 'check', 'stop'].includes(action), 'Expected prepare, check or stop');
@@ -113,6 +114,9 @@ function snapshot() {
       '303'
     ].headers.Location.schema.enum.includes('/auth/complete?result=cancelled'),
   );
+  assert.equal(recipes.revision, revision);
+  assert(expectedFiles.has(recipes.source));
+  for (const key of recipes.operations) expected.add(key);
   console.log(revision, files.length, 'files, Identity snapshot matched');
   return expected;
 }
@@ -135,7 +139,7 @@ function checkRuntime(expected) {
     'Runtime Composer dependencies differ from lock',
   );
   const routes = laravelOperations(JSON.parse(api('php', 'artisan', 'route:list', '--json', '--no-ansi')));
-  assert.deepEqual(routes, expected, 'Unexpected Identity API routes');
+  assert.deepEqual(routes, expected, 'Unexpected versioned BFF routes');
   console.log(
     'PHP',
     api('php', '-r', 'echo PHP_VERSION;'),

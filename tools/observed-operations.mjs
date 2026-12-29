@@ -6,6 +6,7 @@ import { openApiOperations } from './contracts/routes.mjs';
 const inventory = JSON.parse(readFileSync('contracts/frontend-operations.json', 'utf8'));
 const mode = process.argv[2];
 const identity = mode === '--identity';
+let revision;
 const mockSuites = new Map([
   ['--mock', ['test-results/mock', ['chromium-mock']]],
   ['--browsers', ['test-results/browsers', ['firefox-mock', 'webkit-mock']]],
@@ -20,9 +21,14 @@ const targets = new Map([
 if (identity) assert.equal(process.argv.length, 3, 'Identity uses only the isolated Identity suites');
 const scope = identity ? openApiOperations('identity.openapi.json') : new Set(Object.keys(inventory));
 if (identity) {
-  const { operation, binding } = JSON.parse(readFileSync('contracts/identity-versioned.json', 'utf8'));
+  const manifest = JSON.parse(readFileSync('contracts/identity-versioned.json', 'utf8'));
+  const { operation, binding } = manifest;
+  revision = manifest.revision;
   scope.add(operation);
   inventory[operation] = binding;
+  const recipes = JSON.parse(readFileSync('contracts/recipes-versioned.json', 'utf8'));
+  assert.equal(recipes.revision, revision, 'Different Identity and Recipes revisions');
+  for (const key of recipes.operations) scope.add(key);
 }
 const roots = identity ? [...targets.keys()] : mock ? [mock[0]] : process.argv.slice(2);
 if (!roots.length) roots.push('test-results/mock');
@@ -33,7 +39,12 @@ for (const root of roots) {
   const reports = readdirSync(root, { recursive: true }).filter((file) => file.endsWith('operations.json'));
   assert(reports.length, 'No browser evidence for ' + root);
   for (const file of reports) {
-    const { target, operations } = JSON.parse(readFileSync(join(root, file), 'utf8'));
+    const {
+      target,
+      operations,
+      revision: observedRevision,
+    } = JSON.parse(readFileSync(join(root, file), 'utf8'));
+    if (identity) assert.equal(observedRevision, revision, 'Unexpected BFF revision in browser evidence');
     if (identity) assert.equal(target, targets.get(root), 'Unexpected suite in Identity evidence');
     if (mock) assert(mock[1].includes(target), 'Unexpected suite in mock evidence');
     const entries = observed.get(target) ?? new Set();

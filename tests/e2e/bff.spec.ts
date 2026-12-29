@@ -4,16 +4,140 @@ import { expectNotice, mailLink } from './mailpit';
 import { randomUUID } from 'node:crypto';
 
 const origin = 'http://localhost:4200';
-test.beforeEach(async ({ baseURL, context }, info) => {
+test.beforeEach(async ({ baseURL, request }, info) => {
   if (!['chromium-bff-local', 'chromium-identity-local'].includes(info.project.name) || baseURL !== origin) {
     throw new Error('Esta suíte exige o BFF isolado com o proxy local.');
   }
   if (info.project.name === 'chromium-identity-local') {
-    await context.route('**/runtime-config.json', async (route) => {
-      const response = await route.fetch();
-      await route.fulfill({ response, json: { ...(await response.json()), emailVerificationIntent: true } });
-    });
+    const config = await request.get('/runtime-config.json');
+    expect(await config.json()).toMatchObject({ emailVerificationIntent: true, recipesOnly: true });
   }
+});
+
+test('BFF versionado · Receitas · criação, edição, leitura pública e exclusão confirmada', async ({
+  page,
+}, info) => {
+  expect(info.project.name).toBe('chromium-identity-local');
+  const title = 'Cuscuz ' + randomUUID().slice(0, 8);
+  const attempted: string[] = [];
+  page.on('request', (req) => {
+    const path = new URL(req.url()).pathname;
+    if (path.startsWith('/api/v1/') && !path.startsWith('/api/v1/auth/')) {
+      attempted.push(req.method() + ' ' + path.replace(/\/\d+(?=\/|$)/g, '/{id}'));
+    }
+  });
+  const owner = await register(page);
+  await expect(page.getByRole('link', { name: 'Favoritos' })).toHaveCount(0);
+  await page.goto('/recipes/new');
+  await expect(page.getByText(/O salvamento acontece por etapas/)).toBeVisible();
+  await page.getByLabel('Medida 1', { exact: true }).fill('1 xícara');
+  await page.getByLabel('Ingrediente 1', { exact: true }).fill('flocos de milho');
+  await page.getByLabel('Passo 1', { exact: true }).fill('Cozinhe no vapor.');
+  await page.getByLabel('Tags separadas por vírgula').fill('caseiro');
+  await page.getByLabel('Título', { exact: true }).fill(title);
+  await page.getByLabel('Descrição', { exact: true }).fill('Com legumes e ervas.');
+  await page.getByLabel('Refeição').selectOption('lunch');
+  const video = page.getByLabel('Vídeo no YouTube (opcional)');
+  await video.fill('https://youtube.com.example.test/video');
+  await page.getByRole('button', { name: 'Criar e salvar receita' }).click();
+  await expect(video).toHaveAttribute('aria-invalid', 'true');
+  await expect(page.getByText('Use um link HTTPS do YouTube ou youtu.be.')).toBeVisible();
+  expect(attempted).toEqual([]);
+  await video.fill('https://music.youtube.com:443/watch?v=demo');
+  const created = page.waitForResponse(
+    (r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/v1/recipes',
+  );
+  await page.getByRole('button', { name: 'Criar e salvar receita' }).click();
+  const response = await created;
+  expect(response.status()).toBe(201);
+  expect(Boolean(await response.request().headerValue('x-xsrf-token'))).toBe(true);
+  const location = await response.headerValue('location');
+  expect(location).toMatch(/^\/api\/v1\/recipes\/[1-9]\d*$/);
+  await expect(page).toHaveURL(origin + location!.slice('/api/v1'.length));
+  await expect(page.getByRole('heading', { name: title })).toBeVisible();
+  await expect(page.locator('nat-recipe-preparation')).toContainText('Cozinhe no vapor.');
+  await expect(page.getByRole('link', { name: /Assistir ao vídeo/ })).toHaveAttribute(
+    'rel',
+    'noopener noreferrer',
+  );
+  await expect(page.locator('nat-recipe-community,nat-pdf-export,nat-image-gallery')).toHaveCount(0);
+  const updatedTitle = title + ' com milho';
+  await page.getByRole('link', { name: 'Editar receita' }).click();
+  await expect(page.getByLabel('Título', { exact: true })).toHaveValue(title);
+  await page.getByLabel('Título', { exact: true }).fill(updatedTitle);
+  await page.getByLabel('Vídeo no YouTube (opcional)').clear();
+  await expect(page.getByLabel('Ingrediente 1', { exact: true })).toHaveValue('flocos de milho');
+  await page.getByLabel('Passo 1', { exact: true }).fill('Hidrate e cozinhe no vapor.');
+  await page.getByLabel('Tags separadas por vírgula').fill('milho');
+  const patch = page.waitForResponse(
+    (r) => r.request().method() === 'PATCH' && new URL(r.url()).pathname === location,
+  );
+  await page.getByRole('button', { name: 'Salvar alterações' }).click();
+  expect((await patch).status()).toBe(200);
+  await expect(page.getByRole('heading', { name: updatedTitle })).toBeVisible();
+  await expect(page.getByRole('link', { name: /Assistir ao vídeo/ })).toHaveCount(0);
+  await page.goto('/account');
+  await page.getByRole('button', { name: 'Sair da conta' }).click();
+  await expect(page.getByRole('navigation').getByText('Entrar')).toBeVisible();
+  await page.goto('/recipes?q=' + encodeURIComponent(title) + '&meal_type=lunch&tag=milho');
+  await expect(page.locator('nat-recipe-card')).toHaveCount(1);
+  await page.getByRole('link', { name: updatedTitle, exact: true }).click();
+  await expect(page.getByRole('heading', { name: updatedTitle })).toBeVisible();
+  await expect(page.locator('.owner')).toHaveCount(0);
+  await expect(page.locator('nat-recipe-preparation')).toContainText('Hidrate e cozinhe no vapor.');
+  await expect(page.getByRole('link', { name: '#milho' })).toBeVisible();
+  // Separate HTTP probes for alternative reads. The SPA uses the aggregated detail.
+  const collections = {
+    ingredients: [{ position: 1, measure: '1 xícara', description: 'flocos de milho' }],
+    instructions: [{ position: 1, description: 'Hidrate e cozinhe no vapor.' }],
+    tags: ['milho'],
+  };
+  for (const [path, expected] of Object.entries(collections)) {
+    const res = await page.request.get(location + '/' + path);
+    expect(res.status()).toBe(200);
+    expect((await res.json()).data).toEqual(expected);
+  }
+  await expect(page.locator('nat-image-gallery')).toHaveCount(0);
+  await login(page, owner.username, owner.password);
+  const detailUrl = location!.slice('/api/v1'.length);
+  await page.goto(detailUrl);
+  const remove = page.getByRole('button', { name: 'Excluir receita', exact: true });
+  await remove.click();
+  await page.getByRole('button', { name: 'Manter receita' }).click();
+  expect(attempted.some((key) => key.startsWith('DELETE'))).toBe(false);
+  await remove.click();
+  const deleted = page.waitForResponse(
+    (r) => r.request().method() === 'DELETE' && new URL(r.url()).pathname === location,
+  );
+  await page.getByRole('button', { name: 'Confirmar exclusão' }).click();
+  const deletion = await deleted;
+  expect(deletion.status()).toBe(204);
+  expect(deletion.request().postDataJSON()).toEqual({});
+  await expect(page).toHaveURL(origin + '/recipes');
+  await page.goto(detailUrl);
+  await expect(page.getByText('O conteúdo solicitado não foi encontrado.')).toBeVisible();
+  await page.goto('/recipes?q=' + encodeURIComponent(title));
+  await expect(page.getByText('Ainda não encontramos essa combinação.')).toBeVisible();
+  const writes = ['ingredients', 'instructions', 'tags'].map(
+    (section) => 'PUT /api/v1/recipes/{id}/' + section,
+  );
+  expect(attempted.filter((key) => !key.startsWith('GET'))).toEqual([
+    'POST /api/v1/recipes',
+    ...writes,
+    'PATCH /api/v1/recipes/{id}',
+    ...writes,
+    'DELETE /api/v1/recipes/{id}',
+  ]);
+  expect([...new Set(attempted)].sort()).toEqual([
+    'DELETE /api/v1/recipes/{id}',
+    'GET /api/v1/recipes',
+    'GET /api/v1/recipes/categories',
+    'GET /api/v1/recipes/meal-types',
+    'GET /api/v1/recipes/{id}',
+    'PATCH /api/v1/recipes/{id}',
+    'POST /api/v1/recipes',
+    ...writes,
+  ]);
 });
 
 test('BFF isolado · Identity · origem e CSRF atravessam o proxy de desenvolvimento', async ({ request }) => {

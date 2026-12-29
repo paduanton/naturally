@@ -23,14 +23,20 @@ test('Identity rejects partial, failed, mixed or out-of-scope evidence', (t) => 
   t.after(() => workspace.remove());
   const cwd = workspace.path;
   mkdirSync(join(cwd, 'contracts'));
-  for (const file of ['identity.openapi.json', 'frontend-operations.json', 'identity-versioned.json']) {
+  for (const file of [
+    'identity.openapi.json',
+    'frontend-operations.json',
+    'identity-versioned.json',
+    'recipes-versioned.json',
+  ]) {
     copyFileSync(join('contracts', file), join(cwd, 'contracts', file));
   }
-  const report = (suite, target, operations, status = 'passed') => {
+  const { revision } = JSON.parse(readFileSync('contracts/identity-versioned.json', 'utf8'));
+  const report = (suite, target, operations, status = 'passed', source = revision) => {
     const dir = join(cwd, 'test-results', suite);
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, '.last-run.json'), JSON.stringify({ status }));
-    writeFileSync(join(dir, 'operations.json'), JSON.stringify({ target, operations }));
+    writeFileSync(join(dir, 'operations.json'), JSON.stringify({ target, operations, revision: source }));
   };
   const inspect = () =>
     spawnSync(process.execPath, [resolve('tools/observed-operations.mjs'), '--identity'], {
@@ -57,12 +63,22 @@ test('Identity rejects partial, failed, mixed or out-of-scope evidence', (t) => 
   assert.match(inspect().stderr, /Only inspect successful browser runs/);
   report('identity-social', 'chromium-bff-social-simulated', [login]);
   assert.match(inspect().stderr, /Unexpected suite in Identity evidence/);
-  report('identity-social', target, [login, 'GET /api/v1/recipes']);
+  report('identity-social', target, [login], 'passed', 'other-revision');
+  assert.match(inspect().stderr, /Unexpected BFF revision/);
+  report('identity-social', target, [login, 'POST /api/v1/recipes/{recipe}/pdf-exports']);
   assert.match(inspect().stderr, /outside the selected contract/);
   report('identity-social', target, [login]);
+  const missingRecipes = inspect();
+  assert.equal(missingRecipes.status, 1);
+  assert.match(missingRecipes.stdout, /POST \/api\/v1\/recipes/);
+  const recipes = JSON.parse(readFileSync('contracts/recipes-versioned.json', 'utf8'));
+  report('identity', 'chromium-identity-local', [
+    ...complete.filter((key) => key !== login),
+    ...recipes.operations.filter((key) => !key.startsWith('GET /api/v1/recipes/{recipe}/')),
+  ]);
   const combined = inspect();
   assert.equal(combined.status, 0, combined.stderr);
-  assert.match(combined.stdout, /37\/37 direct bindings/);
+  assert.match(combined.stdout, /47\/47 direct bindings/);
 });
 
 test('Mock coverage requires all direct calls in each expected browser independently', (t) => {

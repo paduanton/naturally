@@ -1,0 +1,21 @@
+{
+  "revision": "304bad96811a48c88e6907f855e37eec5b63e4a9",
+  "source": "runtime/app/Modules/Recipes/Http/routes.php",
+  "published": false,
+  "detail": "collections",
+  "operations": [
+    "DELETE /api/v1/recipes/{recipe}",
+    "GET /api/v1/recipes",
+    "GET /api/v1/recipes/categories",
+    "GET /api/v1/recipes/meal-types",
+    "GET /api/v1/recipes/{recipe}",
+    "GET /api/v1/recipes/{recipe}/ingredients",
+    "GET /api/v1/recipes/{recipe}/instructions",
+    "GET /api/v1/recipes/{recipe}/tags",
+    "PATCH /api/v1/recipes/{recipe}",
+    "POST /api/v1/recipes",
+    "PUT /api/v1/recipes/{recipe}/ingredients",
+    "PUT /api/v1/recipes/{recipe}/instructions",
+    "PUT /api/v1/recipes/{recipe}/tags"
+  ]
+}

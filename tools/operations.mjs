@@ -53,6 +53,12 @@ for (const file of readdirSync(root, { recursive: true }).filter((f) => f.endsWi
 const linked = Object.values(inventory).filter((v) => !['Navegação', 'Alternativa'].includes(v));
 // Versioned Identity is ahead of the integrated candidate.
 const identity = json('contracts/identity-versioned.json');
+const recipes = json('contracts/recipes-versioned.json');
+assert.equal(recipes.revision, identity.revision);
+assert.equal(recipes.published, false);
+assert.equal(recipes.detail, 'collections');
+// The signed-off Recipes scope excludes PDF, media and community resources.
+assert.deepEqual(recipes.operations, [...openApiOperations('recipes.openapi.json')].sort());
 assert(!expected.has(identity.operation), 'Promote email verification to the primary inventory');
 assert.deepEqual(
   new Set([...linked, identity.binding]),

@@ -5,14 +5,9 @@ import { submitRegistration } from '../e2e/registration';
 
 const origin = 'http://localhost:4200';
 const verification = '/api/v1/auth/email/verify';
-test.beforeEach(async ({ baseURL, context }, info) => {
+test.beforeEach(async ({ baseURL }, info) => {
   if (baseURL !== origin || info.project.name !== 'chromium-identity-email')
     throw new Error('Use o ambiente isolado de confirmação de e-mail.');
-  // Enable only the SPA option. All API responses come from versioned Identity.
-  await context.route('**/runtime-config.json', async (route) => {
-    const response = await route.fetch();
-    await route.fulfill({ response, json: { ...(await response.json()), emailVerificationIntent: true } });
-  });
 });
 
 async function register(page: Page) {

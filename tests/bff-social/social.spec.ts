@@ -24,7 +24,12 @@ test.beforeEach(async ({ context, baseURL }, info) => {
   expect(baseURL).toBe(origin);
   await context.route('**/runtime-config.json', (route) =>
     route.fulfill({
-      json: { apiBasePath: '/api/v1', version: 'isolated-social', socialProviders: [...hosts.values()] },
+      json: {
+        apiBasePath: '/api/v1',
+        version: 'isolated-social',
+        socialProviders: [...hosts.values()],
+        recipesOnly: info.project.name === 'chromium-identity-social-simulated',
+      },
     }),
   );
   // Never send a request to a real provider. Only translate the simulated HTTPS

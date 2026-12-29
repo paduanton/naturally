@@ -54,7 +54,15 @@ export const test = base.extend<{ observe: (context: BrowserContext) => void }>(
         );
       writeFileSync(
         info.outputPath('operations.json'),
-        JSON.stringify({ target: info.project.name, operations: [...seen].sort() }, null, 2),
+        JSON.stringify(
+          {
+            target: info.project.name,
+            ...(info.project.name.startsWith('chromium-identity-') ? { revision: identity.revision } : {}),
+            operations: [...seen].sort(),
+          },
+          null,
+          2,
+        ),
       );
     },
     { auto: true },
