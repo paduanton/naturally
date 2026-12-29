@@ -1,6 +1,6 @@
 # Validação local do BFF
 
-## Identity versionado · b880fe6 · 28/12/2026
+## Identity versionado · 1c22d61 · 28/12/2026
 
 O [manifesto próprio](../contracts/identity-versioned.json) fixa o commit e
 o SHA-256 do OpenAPI. O script recusa alterações inesperadas nos arquivos
@@ -12,8 +12,8 @@ Reserve as portas 4200, 8080, 8025 e 8091.
 
 ```powershell
 $env:COMPOSE_DISABLE_ENV_FILE = 'true'
-$root = '.cache/identity-b880fe6'
-$identity = @('-p','naturally-frontend-identity-b880fe6','-f',"$root/compose.modern.yml",'-f',"$root/local-runtime.yml")
+$root = '.cache/identity-1c22d61'
+$identity = @('-p','naturally-frontend-identity-1c22d61','-f',"$root/compose.modern.yml",'-f',"$root/local-runtime.yml")
 # Primeira preparação. O diretório de destino deve estar ausente.
 node tools/identity-local.mjs prepare
 docker compose @identity run --rm --no-deps --pull never init
@@ -30,6 +30,72 @@ Em 28/12, os pacotes foram copiados de um volume Composer local montado em
 leitura. A instalação com rede desabilitada descartou os pacotes de dev e
 o script conferiu os 101 pacotes restantes com o lockfile. OPcache está
 habilitado apenas na cópia imutável. A revisão tinha 468 arquivos e 39 rotas.
+
+As jornadas de diretório e perfil, sessões e telefones em
+`tests/e2e/contract-journeys.ts` usam a mesma interface nos dois alvos.
+Galerias, relações, denúncias e interações com receitas também compartilham
+passos entre mock e candidato integrado. Só o mock recebe o identificador
+de isolamento por teste, inclusive no segundo contexto de navegador.
+O BFF usa Mailpit e o mock usa a caixa sintética da própria sessão. A
+verificação de disponibilidade dos provedores externos continua separada.
+
+### Evidência de 1c22d61
+
+Em 28/12, após as duas correções de teste abaixo, a execução completa de
+`npm run test:e2e:identity` passou em sequência, com 10/10 de conta,
+3/3 de Socialite com transporte simulado e 4/4 de confirmação com Mailpit.
+O relatório `--identity` contou 26, 19 e 8 chamadas distintas por suíte,
+respectivamente, e 37/37 chamadas diretas na união. Os dois GETs de
+navegação (link assinado e callback) foram conferidos por status e destino.
+O resultado corresponde à revisão do manifesto executada no Docker local.
+A pilha foi parada com `node tools/identity-local.mjs stop`.
+
+### Cadastro compartilhado entre suítes
+
+Na primeira rodada em `1c22d61`, o último teste de e-mail ficou na tela de
+cadastro com o aviso de excesso de tentativas. A espera pela rota de conta
+expirou antes de exercitar o caso de conta incorreta. O arquivo
+`runtime/app/Modules/Identity/Http/routes.php` aplica `identity-registration`
+aos POSTs de cadastro local e social. O `BrowserAuthServiceProvider.php`
+limita a cinco cadastros por minuto por IP.
+
+As suítes locais de cada pilha usam um worker e são sequenciais.
+`tests/e2e/registration.ts` registra apenas os horários dos últimos cinco
+retornos em `.cache/registrations-<pilha>.json`. Antes de um sexto cadastro
+dentro da janela, aguarda até 61 segundos após o mais antigo. A asserção
+exige 201 no primeiro envio. O teste não repete o POST nem altera os limites
+do servidor. O mock permanece independente dessa espera.
+
+Na repetição, o teste de confirmação entre abas esperou uma nova requisição
+quando a aba original já exibia o sucesso. A notificação entre abas pode
+atualizar a sessão antes do evento de foco. Em `tests/e2e/bff.spec.ts`,
+o observador agora começa antes da abertura da segunda aba e exige na aba
+original um GET de `/api/v1/auth/me` com 200, o mesmo e-mail e
+`email_verified` verdadeiro. O teste também verifica o resultado na tela.
+
+### Evidência de a44e52c
+
+Em 28/12, `npm run test:e2e:identity` aprovou as dez jornadas principais e
+parou na etapa social. Dois popups excederam 25 s, na confirmação para
+restauração e no início via Facebook. O diagnóstico agora registra apenas
+etapas e status HTTP do popup. Mantido o prazo de fechamento, a suíte social
+inteira passou na segunda execução. A causa da intermitência permanece
+indeterminada. Os comandos de conclusão foram
+
+```powershell
+node node_modules/@playwright/test/cli.js test -c playwright.email.config.ts
+node tools/test-bff-social.mjs --identity --timeout 240000
+node tools/observed-operations.mjs --identity
+node tools/identity-local.mjs stop
+```
+
+O relatório final consolidou 10/10 (26 chamadas distintas), 4/4 de e-mail
+(8 chamadas) e 3/3 sociais (19 chamadas). A união cobre 37/37 chamadas diretas
+com resposta 2xx. Os dois retornos de navegação (link assinado e callback
+OAuth) foram validados separadamente por status e destino. Mailpit e o
+transporte simulado do Socialite mantiveram a execução local.
+
+### Histórico de b880fe6
 
 As três suítes foram executadas em comandos separados. Passaram 10/10 em
 `playwright.identity.config.ts`, 4/4 em `playwright.email.config.ts` e 3/3

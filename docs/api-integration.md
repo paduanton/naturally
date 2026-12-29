@@ -2,7 +2,7 @@
 
 ## Verificação de e-mail e recuperação
 
-### Identity versionado em b880fe6
+### Identity versionado em 1c22d61
 
 A configuração pública opcional `emailVerificationIntent` aceita apenas um
 booleano e vem desligada por omissão. O JSON distribuído permanece sem essa
@@ -10,6 +10,20 @@ opção. O Helm aceita `runtime.emailVerificationIntent` como booleano, com
 padrão `false`. Habilitar apenas em um destino com a migração, a intenção
 na sessão e o POST validados. Os testes de Identity habilitam a opção no
 JSON da SPA. A origem e as respostas HTTP da API são preservadas.
+
+O mock local separa login por senha de cadastro exclusivamente social.
+Recuperação e restauração retornam 202 inclusive sem destinatário elegível.
+Somente contas com senha local recebem uma prova para o estado correspondente
+(ativa ou excluída). A troca de credenciais verifica finalidade, e-mail,
+expiração e estado atual, invalida as provas da conta e exige novo login.
+Referências do BFF em `runtime/tests/Integration` incluem `BrowserLoginTest`,
+`BrowserRecoveryRequestTest`, `BrowserRestorationRequestTest`,
+`BrowserPasswordResetTest` e `AccountRestorationTest`. Para contas com
+provedores, `BrowserSocialRestorationTest`, `BrowserLocalPasswordTest` e
+`Domain/LoginMethods.php` reservam a restauração social às contas excluídas
+sem senha local. A primeira senha exige confirmação pelo método vinculado
+e caixa de e-mail verificada. Um conflito de restauração em navegação na
+revisão versionada volta para `/auth/complete?result=conflict` com 303.
 
 | Retorno da navegação do servidor | Comportamento |
 |---|---|
@@ -211,8 +225,15 @@ explicitamente. Ver `QueuedRecipePdfTest` no candidato.
 - Para comparar uma exportação confiável do Laravel, use
   `npm run contracts:routes -- caminho/para/routes.json`. Revise o delta por verbo
   e caminho antes de atualizar arquivos. O comando não substitui snapshots.
-- Após uma suíte Playwright, execute `npm run contracts:observed -- test-results/bff`
-  ou indique `test-results/mock` ou `test-results/browsers`. Os arquivos
+- Para validar o mock, execute `npm run test:e2e` seguido de
+  `npm run contracts:observed -- --mock` (Chromium). Depois execute
+  `npm run test:browsers` e `npm run contracts:observed -- --browsers`
+  (Firefox e WebKit). O CI exige as 80 chamadas diretas em cada navegador
+  separadamente. Falta de navegador, suíte com falha, alvo estranho ou
+  operação sem sucesso bloqueiam a verificação. As duas navegações e as
+  quatro alternativas não fazem parte das 80 chamadas.
+- Para diagnóstico parcial, passe o diretório, por exemplo
+  `npm run contracts:observed -- test-results/bff`. Os arquivos
   `operations.json` dos testes aprovados contêm só o alvo e operações parametrizadas
   que responderam 2xx. O observador rejeita rotas de API sem correspondência única.
   Dados de conta, URLs concretas, cookies, corpos, fragmentos e assinaturas ficam fora.

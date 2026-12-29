@@ -1,6 +1,71 @@
 # Naturally — estado da modernização
 
-## Etapa 8 · Identity e retornos do navegador · 28/12/2026 (America/Sao_Paulo)
+## Etapa 8 · nova revisão de Identity e cobertura das integrações · 28/12/2026
+
+Base do frontend em `master` até `10e27f5`, com
+[CI aprovado](https://github.com/paduanton/naturally/actions/runs/52346015593).
+Os lotes C94–C99 foram aprovados para commit e push em `master`.
+O plano da raiz continua ignorado.
+
+| Lote aprovado | Alteração |
+|---|---|
+| C94 | Fixar a revisão de Identity em `1c22d61` mantendo o hash OpenAPI. |
+| C95 | Impedir no mock acesso de conta excluída, recuperação indevida de senha e restauração social de conta com senha. |
+| C96 | Compartilhar jornadas entre mock e BFF, cobrir sete fluxos adicionais por navegador e observar a confirmação entre abas. |
+| C97 | Respeitar o limite compartilhado de cadastro entre suítes do BFF e diagnosticar popups por etapa e status HTTP. |
+| C98 | Exigir todas as chamadas diretas do mock em cada navegador no CI. |
+| C99 | Atualizar procedência, evidências, reprodução e bloqueios. |
+
+### Evidências sobre a base local · Windows e Node 26.15.0
+
+- `node tools/contracts/compare.mjs` com `head`, `worktree` e `candidate`
+  confirmou as [diferenças entre revisões](backend-gaps.md). A comparação
+  com o manifesto integrado saiu com código 1 em HEAD e na árvore local
+  por contratos ausentes ou diferentes, e com 0 no candidato. Apenas o lock
+  do Composer avançou no ramo remoto. Nenhum arquivo do backend foi alterado.
+- Em `a44e52c`, `node tools/identity-local.mjs check` validou 468 arquivos extraídos, 101
+  pacotes e 39 rotas. As [três suítes locais](bff-validation.md) aprovaram
+  17 jornadas, com 37/37 chamadas diretas e duas navegações verificadas.
+  A primeira execução social teve dois timeouts de popup. A repetição com
+  Socialite simulado passou 3/3. A pilha exclusiva foi parada.
+- Em `1c22d61`, os 468 arquivos, os 101 pacotes e as 39 rotas coincidiram
+  com a referência. A primeira execução passou 10/10 jornadas principais,
+  3/3 sociais e 3/4 de e-mail. A interface indicou excesso de tentativas
+  no cadastro da segunda conta. A repetição identificou uma condição de
+  corrida no teste entre abas. O controle de cadastros e a observação da
+  sessão estão descritos em [validação do BFF](bff-validation.md).
+  Após as correções, `npm run test:e2e:identity` passou em sequência,
+  com 10/10 principais, 3/3 sociais com transporte simulado e 4/4 de e-mail
+  com Mailpit. As 37/37 chamadas diretas retornaram 2xx e as duas navegações
+  foram verificadas. A pilha isolada foi parada.
+- `npm run contracts:check` passou 6 testes, conferiu os quatro hashes e
+  validou 86 operações (73 OpenAPI e 13 provisórias) com 80 chamadas
+  diretas no cliente. `npm run test:mock` passou 24/24.
+- Na rodada final com os prazos padrão do CI, `npm run test:e2e` passou
+  33/33 e `npm run contracts:observed -- --mock` comprovou 80/80 no Chromium.
+  `npm run test:browsers` passou 56/56 e
+  `npm run contracts:observed -- --browsers` comprovou separadamente
+  80/80 no Firefox e 80/80 no WebKit. Nos três navegadores a execução usou
+  o mock local e registrou apenas as rotas parametrizadas com 2xx.
+- `npm run lint`, `npm run typecheck`, `npm run format:check`, tipagem
+  estrita dos testes Playwright modificados e `npm run build` passaram.
+  O pacote inicial tem 318,13 kB e transferência estimada de 86,45 kB.
+- `npm run test:coverage` passou 392/392. O limite de 90% foi verificado
+  globalmente e nos 57 arquivos elegíveis. Totais de 99,46% em linhas,
+  98,80% em instruções, 99,39% em funções e 97% em ramificações.
+
+O mapa arquivo por lote fica em `.cache/revisao-commits/proposta-C94-C99.csv`.
+Logs em `.cache` incluem `identity94.log`, `email94.log`, `social94.log`,
+`mock95c.log`, `mockFinal99.log`, `quality97.log`, `type97c.log`,
+`contractsLatest94.log`, `build99.log`, `cov99.log`, `identityLatest94.log`,
+`identityFinal94.log` e `identityConfirmed94.log`.
+O próximo passo de integração é comparar os quatro contratos e as rotas
+de uma revisão integrada versionada, depois repetir as jornadas de conteúdo
+contra essa mesma revisão isolada. Provedores cadastrados, confirmação do
+ambiente implantado, homologação e entrega em AKS seguem pendentes.
+Manter `emailVerificationIntent` desativado até verificar o destino.
+
+## Histórico da etapa 8 · Identity e retornos do navegador · 28/12/2026 (America/Sao_Paulo)
 
 Base do frontend `master` em `8e4151e`. [C85–C87](https://github.com/paduanton/naturally/actions/runs/52293458673)
 foram enviados com CI aprovado. C88–C93 foram autorizados para commit e push

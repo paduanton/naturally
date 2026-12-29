@@ -1,12 +1,18 @@
 # Lacunas e propostas para o BFF
 
-## Conferência de 28/12/2026 · após C87
+## Conferência de 28/12/2026 · após C93
 
 O Git local e o ramo remoto `feature/modernize-naturally` coincidem em
-`b880fe6c0cba7806c41b96338fc83615ed6b2c0e`. Os workflows
-[Runtime](https://github.com/paduanton/naturally-server/actions/runs/52303113990)
-e [Quality](https://github.com/paduanton/naturally-server/actions/runs/52303114028)
-passaram. A versão implantada permanece desconhecida.
+`1c22d61589a3ef1157dbeb3d2314c64ca737ff28`. Execuções do servidor em
+[Runtime](https://github.com/paduanton/naturally-server/actions/runs/52396676407)
+e [Quality](https://github.com/paduanton/naturally-server/actions/runs/52396676381).
+As duas execuções passaram. A versão implantada permanece desconhecida.
+
+Desde `b880fe6`, apenas `runtime/composer.lock` mudou no Git do backend
+(`egulias/email-validator` de 4.0.4 para 4.0.6 em `a44e52c` e `nette/utils`
+de 4.1.5 para 4.1.7 em `1c22d61`). O hash de Identity permanece
+`e20211568cc1…`. As comparações de HEAD, árvore e candidato foram refeitas
+separadamente. Nenhuma nova operação foi confirmada no ramo.
 
 | Prioridade | Situação atual | Evidência e ação |
 |---|---|---|
