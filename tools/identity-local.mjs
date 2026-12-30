@@ -100,11 +100,16 @@ function snapshot() {
       ].join('\n'),
     ),
   );
-  const bytes = readFileSync(resolve(root, contract.source));
-  assert.equal(createHash('sha256').update(bytes).digest('hex'), contract.sha256);
-  const document = JSON.parse(bytes);
-  assert.equal(unresolvedReferences(document).length, 0, 'Broken Identity references');
-  const { paths } = document;
+  function verifiedPaths(manifest) {
+    assert.equal(manifest.revision, revision);
+    assert(expectedFiles.has(manifest.source));
+    const bytes = readFileSync(resolve(root, manifest.source));
+    assert.equal(createHash('sha256').update(bytes).digest('hex'), manifest.sha256, manifest.source);
+    const document = JSON.parse(bytes);
+    assert.deepEqual(unresolvedReferences(document), [], manifest.source);
+    return document.paths;
+  }
+  const paths = verifiedPaths(contract);
   const expected = openApiOperations('identity.openapi.json');
   expected.add(contract.operation);
   assert.deepEqual(pathOperations(paths), expected, 'Unexpected versioned Identity contract');
@@ -114,10 +119,9 @@ function snapshot() {
       '303'
     ].headers.Location.schema.enum.includes('/auth/complete?result=cancelled'),
   );
-  assert.equal(recipes.revision, revision);
-  assert(expectedFiles.has(recipes.source));
+  assert.deepEqual(pathOperations(verifiedPaths(recipes)), new Set(recipes.operations));
   for (const key of recipes.operations) expected.add(key);
-  console.log(revision, files.length, 'files, Identity snapshot matched');
+  console.log(revision, files.length, 'files, Identity and Recipes snapshots matched');
   return expected;
 }
 

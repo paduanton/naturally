@@ -1,6 +1,7 @@
 {
-  "revision": "304bad96811a48c88e6907f855e37eec5b63e4a9",
-  "source": "runtime/app/Modules/Recipes/Http/routes.php",
+  "revision": "796af87d30e0b1d2bdc6851945a86332bcac7b2f",
+  "source": "runtime/resources/contracts/recipes.openapi.json",
+  "sha256": "064e906e505d75cf712097febbe6486b19b1b893a79a25670a82cb7bb7b7d553",
   "published": false,
   "detail": "collections",
   "operations": [

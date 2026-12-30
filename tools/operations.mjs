@@ -56,6 +56,9 @@ const identity = json('contracts/identity-versioned.json');
 const recipes = json('contracts/recipes-versioned.json');
 assert.equal(recipes.revision, identity.revision);
 assert.equal(recipes.published, false);
+const snapshot = json('contracts/provenance.json').files.find((file) => file.file === 'recipes.openapi.json');
+assert.equal(recipes.source, snapshot.source);
+assert.equal(recipes.sha256, snapshot.sha256, 'Versioned Recipes differs from the integrated snapshot');
 assert.equal(recipes.detail, 'collections');
 // The signed-off Recipes scope excludes PDF, media and community resources.
 assert.deepEqual(recipes.operations, [...openApiOperations('recipes.openapi.json')].sort());
