@@ -63,10 +63,20 @@ test('descoberta pública recupera filtros recusados e recarrega só as categori
   const reset = page.getByRole('button', { name: 'Mostrar todas as receitas' });
   await expect(reset).toBeVisible();
   await reset.focus();
+  const restored = page.waitForResponse(
+    (r) => new URL(r.url()).pathname === '/api/v1/recipes' && r.status() === 200,
+  );
   await page.keyboard.press('Enter');
+  const { data }: { data: { id: number; title: string }[] } = await (await restored).json();
   await expect(page).toHaveURL(/\/recipes$/);
   await expect(page.locator('nat-recipe-grid [aria-busy]')).toHaveAttribute('aria-busy', 'false');
-  await expect(page.locator('nat-recipe-card')).toHaveCount(3);
+  const cards = page.locator('nat-recipe-card');
+  await expect(cards).toHaveCount(data.length);
+  if (!data.length) await expect(page.getByText('Ainda não encontramos essa combinação.')).toBeVisible();
+  for (const [index, recipe] of data.entries()) {
+    const link = cards.nth(index).getByRole('link', { name: recipe.title, exact: true });
+    await expect(link).toHaveAttribute('href', '/recipes/' + recipe.id);
+  }
   const reload = page.getByRole('button', { name: 'Recarregar categorias' });
   const recovered = page.waitForResponse(
     (r) => new URL(r.url()).pathname === '/api/v1/recipes/categories' && r.ok(),
@@ -76,6 +86,54 @@ test('descoberta pública recupera filtros recusados e recarrega só as categori
   await expect(page.locator('select[formControlName=category] option').nth(1)).toBeAttached();
   await expect(reload).toHaveCount(0);
   expect(lists).toBe(2);
+});
+
+test('criação com resposta perdida permite conferir a publicação sem repetir o POST', async ({
+  page,
+  context,
+}) => {
+  await register(page);
+  await page.goto('/recipes/new');
+  const title = 'Cuscuz ' + randomUUID().slice(0, 8);
+  await page.getByLabel('Título', { exact: true }).fill(title);
+  await page.getByLabel('Descrição', { exact: true }).fill('Cuscuz de milho.');
+  await page.getByLabel('Medida 1', { exact: true }).fill('1 xícara');
+  await page.getByLabel('Ingrediente 1', { exact: true }).fill('Milho');
+  await page.getByLabel('Passo 1', { exact: true }).fill('Cozinhe no vapor.');
+  const writes: string[] = [];
+  page.on('request', (request) => {
+    if (request.method() !== 'GET' && new URL(request.url()).pathname.startsWith('/api/v1/recipes')) {
+      writes.push(request.method());
+    }
+  });
+  // Send once to the selected backend. Drop only the response after the commit.
+  let status = 0;
+  await page.route('**/api/v1/recipes', async (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    status = (await route.fetch({ maxRetries: 0, maxRedirects: 0 })).status();
+    await route.abort('failed');
+  });
+  const submit = page.getByRole('button', { name: 'Criar e salvar receita' });
+  await submit.click();
+  await expect(page.getByRole('alert')).toContainText('pode já estar publicada');
+  expect(status).toBe(201);
+  await expect(submit).toBeDisabled();
+  await page.getByLabel('Título', { exact: true }).press('Enter');
+  const link = page.getByRole('link', { name: 'Conferir minhas receitas em outra aba' });
+  await expect(link).toHaveAttribute('href', /^\/recipes\?author_id=[1-9]\d*$/);
+  const [directory] = await Promise.all([context.waitForEvent('page'), link.click()]);
+  const published = directory.getByRole('link', { name: title, exact: true });
+  await expect(published).toBeVisible();
+  await published.click();
+  await expect(directory.getByRole('heading', { name: title })).toBeVisible();
+  await directory.getByRole('button', { name: 'Excluir receita', exact: true }).click();
+  await directory.getByRole('button', { name: 'Confirmar exclusão', exact: true }).click();
+  await expect(directory).toHaveURL(/\/recipes$/);
+  await directory.close();
+  await page.getByRole('button', { name: 'Conferi e quero tentar criar de novo' }).click();
+  await expect(submit).toBeEnabled();
+  await expect(page.getByLabel('Título', { exact: true })).toHaveValue(title);
+  expect(writes).toEqual(['POST']);
 });
 
 test('publicação recupera falha parcial sem duplicar receita', async ({ page }) => {

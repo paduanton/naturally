@@ -1,10 +1,21 @@
 import { test as base, type BrowserContext, type Response } from '@playwright/test';
 import { readFileSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { join } from 'node:path';
 
 export { expect, type Page, type BrowserContext } from '@playwright/test';
 
 const inventory = JSON.parse(readFileSync('contracts/frontend-operations.json', 'utf8'));
 const identity = JSON.parse(readFileSync('contracts/identity-versioned.json', 'utf8'));
+function candidateHashes() {
+  const provenance = JSON.parse(readFileSync('contracts/provenance.json', 'utf8'));
+  return provenance.files.map(({ source, sha256 }: { source: string; sha256: string }) => {
+    const bytes = readFileSync(join('.cache/bff-integration', source));
+    const actual = createHash('sha256').update(bytes).digest('hex');
+    if (actual !== sha256) throw new Error('Contrato divergente no candidato local: ' + source);
+    return actual;
+  });
+}
 const expressions = [...Object.keys(inventory), identity.operation as string].map((operation) => {
   const [method, path] = operation.split(' ');
   const pattern = path.replace(/\{(\w+)\}/g, (_, part: string) => {
@@ -19,6 +30,7 @@ const expressions = [...Object.keys(inventory), identity.operation as string].ma
 export const test = base.extend<{ observe: (context: BrowserContext) => void }>({
   observe: [
     async ({ context, baseURL }, use, info) => {
+      const contracts = info.project.name.startsWith('chromium-bff-') ? candidateHashes() : undefined;
       const seen = new Set<string>();
       let unknown = 0;
       const record = (response: Response) => {
@@ -57,6 +69,7 @@ export const test = base.extend<{ observe: (context: BrowserContext) => void }>(
         JSON.stringify(
           {
             target: info.project.name,
+            contracts,
             ...(info.project.name.startsWith('chromium-identity-') ? { revision: identity.revision } : {}),
             operations: [...seen].sort(),
           },

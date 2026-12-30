@@ -3,8 +3,14 @@ import { defineConfig, devices } from '@playwright/test';
 // Only the isolated local candidate. Never run mutation journeys against a published API.
 export default defineConfig({
   testDir: './tests/e2e',
-  testMatch: ['**/session.spec.ts', '**/session-recovery.spec.ts', '**/content.spec.ts', '**/bff.spec.ts'],
-  grep: /cadastro, recarga|sessão interrompida|descoberta pública|publicação recupera|receita própria|BFF isolado/,
+  testMatch: [
+    '**/session.spec.ts',
+    '**/session-recovery.spec.ts',
+    '**/content.spec.ts',
+    '**/bff.spec.ts',
+    '**/account-return.spec.ts',
+  ],
+  grep: /cadastro, recarga|sessão interrompida|descoberta pública|publicação recupera|receita própria|BFF isolado|criação com resposta perdida|retoma um destino privado após cadastro/,
   workers: 1,
   retries: 0,
   timeout: 120000,
