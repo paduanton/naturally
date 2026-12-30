@@ -1,22 +1,24 @@
 # Validação local do BFF
 
-## Identity e Recipes versionados · 304bad9 · 29/12/2026
+## Identity e Recipes versionados · 796af87 · 30/12/2026
 
-Base do frontend em `e80582e` com mudanças locais. Node 26.15.0 e PHP
-8.5.13 em Docker. O comando histórico `npm run test:e2e:identity` agora
-inclui as jornadas de receitas. O [manifesto Identity](../contracts/identity-versioned.json)
-fixa o OpenAPI e a revisão. O [manifesto Recipes](../contracts/recipes-versioned.json)
-registra as operações observadas no código dessa mesma revisão. A checagem
-compara as rotas carregadas pelo Laravel e confere as referências do OpenAPI.
+Base do frontend em `78fa549` com mudanças locais. Node 26.15.0 e PHP
+8.5.13 em Docker. `npm run test:e2e:identity` inclui as jornadas de
+receitas. Os manifestos de [Identity](../contracts/identity-versioned.json)
+e [Recipes](../contracts/recipes-versioned.json) fixam o hash de cada
+OpenAPI na mesma revisão. A checagem compara as rotas carregadas pelo
+Laravel e confere as referências internas. A última linha da tabela usa
+os dois documentos versionados. As anteriores usaram as rotas de Recipes.
 
 | Revisão do BFF | Arquivos extraídos | Rotas | Evidência do navegador |
 |---|---:|---:|---|
 | `b2e9abb` | 502 | 44 | 11 principais, 3 sociais, 4 de e-mail. 42/42 chamadas diretas. Descoberta, criação e leitura de metadados. |
 | `247d37b` | 518 | 46 | 11 principais, 3 sociais, 4 de e-mail. 44/44 chamadas diretas. Edição, limpeza de vídeo, cancelamento de exclusão e remoção confirmada. |
 | `304bad9` | 547 | 52 | 11 principais, 3 sociais, 4 de e-mail. 47/47 chamadas diretas. O detalhe completo e as coleções substituem o perfil transitório de metadados. |
+| `796af87` | 553 | 52 | 14 principais, 3 sociais, 4 de e-mail. 47/47 chamadas diretas. Confirmação do OpenAPI de Recipes, verificação mobile e recuperação de gravações interrompidas. |
 
-As três pilhas usaram volumes distintos e os mesmos 101 pacotes de execução
-verificados contra cada lockfile. As duas primeiras linhas correspondem ao
+As quatro pilhas usaram volumes distintos e os mesmos 101 pacotes de execução
+verificados contra cada lockfile. As três primeiras linhas correspondem ao
 frontend intermediário, sem somar observações de versões diferentes. A
 configuração atual exige as coleções completas. Os relatórios do perfil
 versionado incluem a revisão fixada e a consolidação rejeita outra revisão,
@@ -40,6 +42,24 @@ incluindo a fronteira de 2048 bytes, controles ASCII, credenciais vazias
 e barras extras. A verificação local usou PHP sem rede, com o domínio
 montado somente para leitura. Essa comparação não integra a contagem E2E.
 
+### Gravação interrompida e isolamento entre contas
+
+Em `tests/e2e/content.spec.ts` o Playwright encaminha o POST de criação
+uma única vez e interrompe a entrega do 201 ao navegador. A segunda aba
+abre a consulta por autor e lê a receita criada antes de excluí-la. O teste
+confere que não há outra gravação no editor, inclusive com Enter e após
+liberar o envio. Na falha parcial separada somente a primeira resposta
+de instruções é simulada com 503. O teste exige uma criação, uma escrita
+de ingredientes e retomada explícita até a leitura do preparo.
+
+O teste mobile anterior falhou no [CI de C112](https://github.com/paduanton/naturally/actions/runs/52591790078)
+ao comparar coordenadas de quadros diferentes de `page-enter`. A diferença
+observada foi de 0,30 px. Em `account-return.spec.ts`, as duas posições são
+lidas no mesmo quadro e comparadas por igualdade exata. A recuperação de
+sessão usa o mesmo princípio ao exigir o intervalo mínimo de 12 px. O teste
+de troca de conta em `bff.spec.ts` aguarda a URL e o título da lista antes
+de reabrir o editor, evitando que o segundo clique interrompa a navegação.
+
 ### Reprodução na revisão atual
 
 Use as portas indicadas abaixo e um diretório novo para a primeira preparação.
@@ -50,12 +70,12 @@ de prosseguir. Execute a sequência em PowerShell e interrompa em caso de erro.
 
 ```powershell
 $env:COMPOSE_DISABLE_ENV_FILE = 'true'
-$root = '.cache/identity-304bad9'
-$stack = @('-p','naturally-frontend-identity-304bad9','-f',"$root/compose.modern.yml",'-f',"$root/local-runtime.yml")
+$root = '.cache/identity-796af87'
+$stack = @('-p','naturally-frontend-identity-796af87','-f',"$root/compose.modern.yml",'-f',"$root/local-runtime.yml")
 # Somente na primeira criação
 node tools/identity-local.mjs prepare
 docker compose @stack run --rm --no-deps --pull never init
-docker run --pull never --rm --network none --read-only -u 33:33 -v naturally-frontend-identity-247d37b_vendor:/source:ro -v naturally-frontend-identity-304bad9_vendor:/dest --entrypoint sh naturally-php-development:security-php8513 -c 'test -z "$(ls -A /dest)" && cp -R /source/. /dest/'
+docker run --pull never --rm --network none --read-only -u 33:33 -v naturally-frontend-identity-304bad9_vendor:/source:ro -v naturally-frontend-identity-796af87_vendor:/dest --entrypoint sh naturally-php-development:security-php8513 -c 'test -z "$(ls -A /dest)" && cp -R /source/. /dest/'
 # A cada execução
 docker compose @stack up --wait --wait-timeout 220 --no-build --pull never db redis mailpit
 docker compose @stack run --rm --no-deps --pull never tools php artisan migrate --no-interaction --no-ansi
@@ -70,10 +90,48 @@ da suíte. O transporte dos provedores é simulado e o correio usa Mailpit.
 As rotas de conta e de receitas são atendidas pela aplicação PHP real.
 Nenhum serviço de produção participa.
 
+### Evidência do candidato integrado
+
+Reserve a porta 4200 para uma suíte de cada vez. Com a pilha anterior
+parada, use a [cópia local do candidato](#reproduzir-em-ambiente-isolado)
+em `.cache/bff-integration`. Ative o worker antes da jornada de PDF.
+Rode `npm run test:e2e:bff`, `npm run test:e2e:bff:social` e então
+`npm run contracts:observed -- --candidate`. Pare o worker e os serviços
+após os testes. A segunda suíte simula o transporte dos provedores.
+
+O modo `--candidate` lê apenas `test-results/bff` e
+`test-results/bff-social`. O Playwright calcula os quatro hashes na
+cópia local antes dos testes. O agregador exige origens de suíte corretas,
+hashes iguais aos do manifesto e execuções aprovadas. Operações do mock
+ou de outra revisão não completam a contagem. O controle identifica os
+documentos da cópia local. Não comprova o código de uma API remota.
+
+Em 30/12, a comparação de `runtime`, `docker/runtime` e
+`compose.modern.yml` encontrou 669 arquivos na origem e 668 na cópia.
+As diferenças foram a configuração local para a porta 4200 e a ausência
+de `runtime/vendor/.gitignore` na cópia que monta as dependências em
+volume. O hash do lockfile permaneceu igual ao da coleta de dezembro.
+
+Na primeira execução, o teste de recuperação de filtros em
+`tests/e2e/content.spec.ts` esperou três cards do mock. A API da pilha
+local retornou dois. A asserção agora usa o GET que sucede o 422 para
+conferir a quantidade, a ordem, o título e o link de cada receita ou o
+estado vazio. O teste ainda exige apenas duas consultas da lista mesmo
+após recarregar a categoria que falhou.
+
+Na execução completa seguinte, passaram 19/19 jornadas no candidato com
+worker de PDF, mais 3/3 com transporte social simulado. A consolidação
+registrou 69/80 chamadas diretas na primeira suíte e 19/80 na segunda.
+A união sem duplicatas foi de 80/80. A 81ª operação com 2xx no relatório
+é a navegação pelo link assinado de e-mail do candidato. Os quatro hashes
+foram conferidos nos 22 relatórios. Logs em `.cache/candidate118.log`
+e `.cache/candidate119.log`. A última execução encerrou o worker e parou
+API, Mailpit, Redis e banco, preservando os volumes locais.
+
 ## Histórico de Identity · 1c22d61 · 28/12/2026
 
 As instruções desta seção exigem os manifestos da época. Para o código
-atual use a reprodução de 304bad9 acima.
+atual use a reprodução de 796af87 acima.
 
 O [manifesto próprio](../contracts/identity-versioned.json) fixa o commit e
 o SHA-256 do OpenAPI. O script recusa alterações inesperadas nos arquivos

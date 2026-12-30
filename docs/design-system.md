@@ -49,6 +49,7 @@ estado do mesmo pedido, sem oferecer reprocessamento.
 | `Recipes/Pages/Directory/PartialFilters` | Recarregar categorias pelo teclado mantém o cartão visível. |
 | `Community/Pages/People/Unavailable` | O aviso mantém o campo de busca e oferece nova leitura. |
 | `Recipes/Pages/Editor/ReadFailure` | Falha de leitura sem formulário vazio nem ação de salvar. |
+| `Recipes/Pages/Editor/UncertainCreation` | Preencha a receita e salve para simular a perda da resposta. O aviso persiste acima do formulário com um link para conferir publicações em outra aba. A ação de liberar nova tentativa conserva o conteúdo e não envia o formulário. |
 | `Media/Organisms/PdfExport/Failed` | O aviso convive com o botão de consulta, sem download ou nova criação. |
 
 ### Convenções do catálogo

@@ -1,6 +1,80 @@
 # Naturally — estado da modernização
 
-## Etapa 8 · Identity e Recipes · 29/12/2026
+## Etapa 8 · 30/12/2026 · America/Sao_Paulo
+
+Frontend `master` em `78fa549`, C107–C112 publicados e
+[CI aprovado na segunda tentativa](https://github.com/paduanton/naturally/actions/runs/52591790078).
+Em 29/12, as duas medições mobile passaram em 20 repetições no Chromium e
+12 em Firefox e WebKit com mock (`.cache/repeat113.log`). O ramo local e
+remoto do BFF passou a `796af87`. Recipes agora tem OpenAPI versionado
+igual ao snapshot integrado. A pilha isolada conferiu 553 arquivos,
+101 pacotes e 52 rotas. `9de8bad` altera apenas as dependências PHP.
+Os resultados estão vinculados a `796af87`. Não houve edição no servidor.
+
+- `npm run test:coverage` passou 420/420 nos 59 arquivos elegíveis.
+  Linhas 99,62%, instruções 99,09%, funções 99,41% e ramificações 97,20%.
+  O mínimo por arquivo também passou. Antes do ajuste, seis casos de
+  envio incerto e resposta divergente falharam em `.cache/red115.log`.
+- `npm run test:mock` passou 25/25, incluindo o limite do campo de texto
+  e a preservação da última gravação válida. O mock antigo recusava o
+  corpo já em 16 KiB, antes da validação do campo.
+- `npm run contracts:check` passou 7/7. O inventário integrado inclui 73
+  operações documentadas e 13 provisórias. Lint, formatação, tipagem do
+  Angular e tipagem estrita das jornadas alteradas passaram.
+- Catálogo 31/31 e Storybook 73/73, incluindo criação sem confirmação.
+  O build de produção (320,41 kB iniciais) passou nas seis medições de
+  navegador. A imagem local com o build montado passou em
+  `node infra/tests/container-smoke.mjs naturally:test --local-bundle`.
+- Na primeira execução do BFF, 13/14 passaram. A troca entre contas
+  ficou na tela anterior. Após aguardar a lista antes de reabrir o
+  editor, o cenário passou duas vezes isolado. A consolidação é feita
+  com a execução completa posterior, sem somar as repetições.
+- `npm run test:e2e:identity` em `796af87` passou 21/21 no Chromium.
+  Foram 14 jornadas principais, três com transporte OAuth simulado e
+  quatro de e-mail com Mailpit. O navegador confirmou 47/47 operações
+  diretas com 2xx na união das três suítes. Os dois GETs de navegação e
+  os três GETs alternativos continuam separados. A pilha foi parada.
+- O candidato passou 18/19 na primeira rodada, incluindo mídia e PDF com
+  worker. O teste de recuperação de filtros foi corrigido para usar os
+  cards efetivamente retornados. Na repetição completa, passaram 19/19
+  testes na aplicação PHP e 3/3 com transporte social simulado.
+  `npm run contracts:observed -- --candidate` confirmou os quatro hashes
+  nos relatórios e 80/80 chamadas diretas na união das duas suítes.
+  Worker e pilhas encerrados. Ver [evidências](bff-validation.md).
+- A consulta final ao remoto em 30/12 confirmou
+  `9de8badcafa654a56aad9e5c925b3023d137ca71`. A comparação integrada
+  registrou código 0 em `candidate` e 1 em `head` e `worktree`. Os dois
+  últimos têm documentos faltantes ou diferentes. O ramo ainda não
+  oferece as rotas do candidato para mídia e comunidade.
+
+- No mock, `npm run test:visual` passou 9/9 sem atualizar imagens.
+  `npm run test:e2e` passou 41/41 em Chromium e `npm run test:browsers`
+  passou 72/72 em Firefox e WebKit. `npm run contracts:observed` com
+  `--mock` e `--browsers` confirmou 80/80 operações por navegador.
+
+Os logs ficam
+em `.cache`, incluindo `boot114.log`, `version115.log`, `version117.log`,
+`quality117.log`, `contracts118.log`, `candidate118.log`,
+`candidate119.log`, `container119.log` e `mock119.log`.
+
+| Lote proposto | Escopo |
+|---|---|
+| C113 | Medição mobile no mesmo quadro e espera da saída do editor na troca de conta. |
+| C114 | Fixação de Identity e Recipes em `796af87` com verificação dos contratos. |
+| C115 | Normalização e limites do mock de receitas. |
+| C116 | Validação antes da publicação, conferência das etapas e proteção contra envio duplicado. |
+| C117 | Story interativa de recuperação após perda de resposta. |
+| C118 | Jornadas compartilhadas, filtros com dados reais e relatório isolado do candidato. |
+| C119 | Documentação, evidências e lacunas. |
+
+Próximo passo após aprovação de C113–C119, criar os commits conforme
+`.cache/revisao-commits/proposta-C113-C119.csv`. Push e acompanhamento
+do CI dependem da autorização correspondente. Reavaliar mídia, PDF e
+comunidade quando houver uma revisão integrada. Continuam pendentes
+provedores externos, revisão implantada, validação do JWT histórico e AKS.
+O plano da raiz permanece ignorado.
+
+## Histórico da etapa 8 · Identity e Recipes · 29/12/2026
 
 Frontend `master` em `e80582e` com alterações locais, America/Sao_Paulo.
 [CI anterior](https://github.com/paduanton/naturally/actions/runs/52527421826)

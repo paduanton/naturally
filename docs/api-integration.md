@@ -5,7 +5,7 @@
 | Destino | Comando | Origem da configuração |
 |---|---|---|
 | Candidato integrado | `npm start` com o BFF local ou `npm run dev:mock` | `public/runtime-config.json` |
-| BFF versionado em `304bad9` | `npm run dev:versioned` após preparar a [pilha local](bff-validation.md) | `tools/versioned/runtime-config.json` |
+| BFF versionado em `796af87` | `npm run dev:versioned` após preparar a [pilha local](bff-validation.md) | `tools/versioned/runtime-config.json` |
 
 O Angular serve a configuração na mesma URL pública em ambos os modos.
 O perfil de desenvolvimento versionado substitui somente o arquivo público
@@ -27,10 +27,14 @@ destino verificado com as 13 operações abaixo. As revisões anteriores
 permissões. A autorização e a sessão continuam sob responsabilidade do BFF.
 As flags de e-mail e de conteúdo são independentes.
 
-### Receitas em 304bad9
+### Receitas em 796af87
 
-O [manifesto separado](../contracts/recipes-versioned.json) registra as
-rotas e a revisão, sem atribuir um OpenAPI ao ramo. Os recursos abaixo
+O [manifesto separado](../contracts/recipes-versioned.json) registra a
+revisão, o caminho e o SHA-256 do OpenAPI de Recipes. O documento desse
+commit é idêntico ao snapshot usado para gerar os tipos. O comando
+`npm run contracts:check` verifica a correspondência com o manifesto do
+candidato. A pilha local confere os bytes e as referências dos dois
+OpenAPI contra a mesma revisão do servidor e as rotas do Laravel. Os recursos abaixo
 começam em `/api/v1`. As escritas usam JSON, sessão e CSRF. 419 prepara o
 próximo envio sem repetir a escrita. 401, 403, 422, 429 e falhas de rede
 continuam sujeitos ao tratamento comum de erros.
@@ -47,10 +51,31 @@ continuam sujeitos ao tratamento comum de erros.
 | Tags | `GET` e `PUT /recipes/{recipe}/tags` | Escrita de `tags` com strings. Lista de strings em `data`. |
 | Excluir | `DELETE /recipes/{recipe}` | Confirmação explícita, corpo `{}`, retorno 204. A exclusão é lógica. A leitura posterior retorna 404. |
 
-Os três PUTs substituem coleções inteiras em ordem. O editor acompanha
-cada gravação confirmada e retoma falhas parciais. A receita já é pública
-após o POST. Os três GETs são alternativas de leitura pública testadas
-separadamente. A página usa o detalhe agregado para evitar chamadas duplicadas.
+Cada PUT substitui uma coleção inteira. Antes de marcar a etapa como
+concluída, o cliente confere o status 200 e o array `data`. Ingredientes
+e passos precisam manter quantidade, texto sem espaços nas extremidades e
+posições consecutivas a partir de 1. Tags são comparadas por conjunto,
+sem depender da ordem das strings. Duplicatas na entrada são permitidas.
+Respostas incompletas ou divergentes interrompem o salvamento. Uma nova
+submissão explícita preserva as etapas confirmadas sem alterações. Os três
+GETs são alternativas de leitura pública testadas separadamente. A página
+usa o detalhe agregado para evitar chamadas duplicadas.
+
+O POST publica a ficha imediatamente. Por isso o editor verifica também
+as seções posteriores antes de enviá-lo, inclusive textos em branco, o
+limite de 65.535 bytes por texto e as duas casas decimais de porções.
+O mock local aplica o teto do gateway local (6 MiB) ao corpo de gravações
+de receitas. A validação de cada campo ocorre depois. O limite do corpo
+de produção deve ser confirmado no gateway implantado.
+
+Se o POST perder a resposta, receber 408 ou 5xx ou retornar uma confirmação
+inválida, o formulário fica preenchido com o envio suspenso. O link para
+`/recipes?author_id=…` abre a consulta em outra aba. Título e ingredientes
+não são incluídos na URL. O usuário pode abrir a publicação existente ou
+liberar outra tentativa após conferir a lista. Liberar não dispara HTTP.
+Erros de validação como 422 permitem corrigir o formulário diretamente.
+Sem uma chave de idempotência no BFF, o cliente não consegue garantir
+unicidade se o usuário decidir enviar o mesmo conteúdo novamente.
 
 O editor e o parser validam o destino de vídeos. A regra de
 `Domain/YoutubeUrl.php` aceita HTTPS, YouTube e subdomínios ou `youtu.be`,

@@ -1,6 +1,24 @@
 # Lacunas e propostas para o BFF
 
-## Coleções de receitas · 29/12/2026 · revisão 304bad9
+## Contrato de receitas · 30/12/2026
+
+**Resolvido no Git** em `796af87d30e0b1d2bdc6851945a86332bcac7b2f`.
+O arquivo `runtime/resources/contracts/recipes.openapi.json` coincide com o
+snapshot do frontend nos 13 métodos e caminhos e no SHA-256 completo.
+`RecipeContractTest` verifica referências, rotas, identificadores e
+segurança das operações. `RecipeWriteBoundaryTest` cobre JSON inválido
+e revogação. `RecipeConcurrencyTest` cobre substituições concorrentes.
+Essas referências são de leitura do código do servidor. Os testes
+executados pelo frontend estão na [validação do BFF](bff-validation.md).
+
+| Prioridade | Pendência e proposta ao backend |
+|---|---|
+| P0 | Na revisão testada faltam os contratos e as rotas de mídia, fila de PDF e comunidade. A dependência de renderização em `9de8bad` modifica apenas Composer. A árvore local tem uma rota síncrona, insuficiente para habilitar o fluxo em fila. |
+| P1 | Adicionar criação idempotente por autor e chave da tentativa, com reuso do resultado e rejeição da mesma chave para conteúdo diferente. A retomada manual atual reduz duplicações quando o navegador perde o 201. |
+| P1 | Definir se haverá publicação agregada ou rascunho privado. Uma receita pode estar visível entre POST e os três PUTs. |
+| P1 | Verificar origem HTTPS, revisão publicada, callbacks e credenciais reais dos provedores em homologação. |
+
+## Histórico de coleções de receitas · 29/12/2026 · revisão 304bad9
 
 O ramo remoto avançou para `304bad96811a48c88e6907f855e37eec5b63e4a9`.
 O Laravel isolado expõe 52 rotas, sendo 39 de Identity e 13 de Recipes.
