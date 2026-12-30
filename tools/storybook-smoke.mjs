@@ -10,6 +10,24 @@ if (!stories.length) throw new Error('The built Storybook contains no stories');
 const failed = [];
 const interactions = new Map([
   [
+    'recipes-pages-editor--uncertain-creation',
+    async (root) => {
+      const title = root.getByLabel('Título', { exact: true });
+      await title.fill('Arroz de forno');
+      await root.getByLabel('Descrição', { exact: true }).fill('Arroz com legumes');
+      await root.getByLabel('Medida 1', { exact: true }).fill('1 xícara');
+      await root.getByLabel('Ingrediente 1', { exact: true }).fill('Arroz');
+      await root.getByLabel('Passo 1', { exact: true }).fill('Cozinhe o arroz.');
+      const submit = root.getByRole('button', { name: 'Criar e salvar receita' });
+      await submit.click();
+      await expect(root.getByRole('alert')).toContainText('pode já estar publicada');
+      await expect(submit).toBeDisabled();
+      await root.getByRole('button', { name: 'Conferi e quero tentar criar de novo' }).press('Enter');
+      await expect(submit).toBeEnabled();
+      await expect(title).toHaveValue('Arroz de forno');
+    },
+  ],
+  [
     'recipes-pages-detail--recipes-only',
     async (root) => {
       await expect(root.getByRole('heading', { name: 'Ingredientes' })).toBeVisible();

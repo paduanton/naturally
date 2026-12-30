@@ -28,6 +28,30 @@ const meta: Meta<RecipeEditorPage> = {
 };
 export default meta;
 export const NewRecipe: StoryObj<RecipeEditorPage> = {};
+export const UncertainCreation: StoryObj<RecipeEditorPage> = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'Preencha os campos e salve para simular a perda da resposta. Confira suas receitas em outra aba. Liberar uma nova tentativa preserva os dados e exige novo envio manual.',
+      },
+    },
+  },
+  decorators: [
+    applicationConfig({
+      providers: [
+        {
+          provide: RecipeApi,
+          useValue: {
+            create: async () => {
+              throw new HttpErrorResponse({ status: 0 });
+            },
+          },
+        },
+      ],
+    }),
+  ],
+};
 export const ReadFailure: StoryObj<RecipeEditorPage> = {
   decorators: [
     applicationConfig({
