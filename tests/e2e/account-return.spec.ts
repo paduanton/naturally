@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from './operations';
+import { submitRegistration } from './registration';
 import type axe from 'axe-core';
 
 test('configuração pública inválida bloqueia o bootstrap e uma nova carga recupera o acesso', async ({
@@ -29,7 +30,9 @@ test('retoma um destino privado após cadastro e recupera uma consulta sem repet
   page,
   context,
 }, info) => {
-  await context.setExtraHTTPHeaders({ 'x-mock-session': randomUUID() });
+  if (info.project.name.endsWith('-mock')) {
+    await context.setExtraHTTPHeaders({ 'x-mock-session': randomUUID() });
+  }
   await page.setViewportSize({ width: 390, height: 844 });
   const username = 'a' + randomUUID().replaceAll('-', '').slice(0, 12);
   const password = randomUUID();
@@ -49,7 +52,7 @@ test('retoma um destino privado após cadastro e recupera uma consulta sem repet
   await page.getByLabel('E-mail', { exact: true }).fill(username + '@example.test');
   await page.getByLabel('Senha', { exact: true }).fill(password);
   await page.getByLabel('Confirme sua senha').fill(password);
-  await page.getByRole('button', { name: 'Criar conta', exact: true }).click();
+  await submitRegistration(page);
   const current = page.getByRole('button', { name: 'Encerrar esta sessão' });
   await expect(current).toBeVisible();
   await expect(page).toHaveURL(/\/settings\/security$/);
@@ -64,9 +67,16 @@ test('retoma um destino privado após cadastro e recupera uma consulta sem repet
   await expect(current).toBeVisible();
   await expect(retry).toHaveCount(0);
   await expect(page.getByText(/^Última atividade: \d{2}\/\d{2}\/\d{4}, \d{2}:\d{2}$/)).toBeVisible();
-  const previous = await page.getByRole('button', { name: 'Anteriores' }).boundingBox();
-  const next = await page.getByRole('button', { name: 'Próximas' }).boundingBox();
-  expect(previous?.y).toBe(next?.y);
+  const previous = page.getByRole('button', { name: 'Anteriores', exact: true });
+  const next = page.getByRole('button', { name: 'Próximas', exact: true });
+  await expect(previous).toBeVisible();
+  await expect(next).toBeVisible();
+  // Read both positions in one frame while the route can still be moving.
+  const positions = await previous
+    .or(next)
+    .evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().top));
+  expect(positions).toHaveLength(2);
+  expect(positions[0]).toBe(positions[1]);
   expect(writes).toBe(1);
   await page.evaluate(() => document.fonts.ready);
   await page.addScriptTag({ path: require.resolve('axe-core/axe.min.js') });

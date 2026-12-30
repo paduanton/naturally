@@ -338,7 +338,10 @@ test('BFF isolado · Identity · editor separa contas quando outra aba encerra a
   await expect(page.getByRole('heading', { name: 'A conta mudou' })).toBeVisible();
   await expect(title).toHaveCount(0);
   await page.getByRole('link', { name: 'Voltar às receitas' }).click();
+  await expect(page).toHaveURL(/\/recipes$/);
+  await expect(page.getByRole('heading', { name: 'O que vamos preparar?' })).toBeVisible();
   await page.getByRole('navigation').getByRole('link', { name: 'Compartilhar receita' }).click();
+  await expect(page).toHaveURL(/\/recipes\/new$/);
   await expect(title).toHaveValue('');
   expect(writes).toBe(0);
   await other.close();

@@ -32,9 +32,14 @@ test('sessão interrompida preserva o destino e recupera cadastro e login sem re
   expect(privateReads).toBe(0);
   await expect(page.locator('main form, nat-social-buttons')).toHaveCount(0);
   await retry.focus();
-  const message = await page.getByRole('alert').locator('p').boundingBox();
-  const action = await retry.boundingBox();
-  expect(action!.y - message!.y - message!.height).toBeGreaterThanOrEqual(12);
+  const message = page.getByRole('alert').locator('p');
+  await expect(message).toBeVisible();
+  const gap = await message.or(retry).evaluateAll((elements) => {
+    if (elements.length !== 2) throw new Error('Expected one notice and one recovery action');
+    const [text, button] = elements.map((element) => element.getBoundingClientRect());
+    return button.top - text.bottom;
+  });
+  expect(gap).toBeGreaterThanOrEqual(12);
   await page.keyboard.press('Enter');
   await page.getByRole('link', { name: 'Criar minha conta' }).click();
   await page.getByLabel('Seu nome', { exact: true }).fill('Pessoa da cozinha');
