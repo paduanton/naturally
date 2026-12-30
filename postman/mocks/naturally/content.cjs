@@ -49,6 +49,23 @@ function cleanText(value, min, max) {
     !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(value)
   );
 }
+function recipeText(value, max = 65535) {
+  return cleanText(value, 1, max) && Buffer.byteLength(value.trim()) <= 65535;
+}
+function validMetadata(body) {
+  return (
+    (body.title === undefined || recipeText(body.title, 255)) &&
+    (body.description === undefined || recipeText(body.description)) &&
+    (body.notes == null || !body.notes.trim() || recipeText(body.notes)) &&
+    validVideo(body.youtube_video_url)
+  );
+}
+function validSection(section, items) {
+  if (section === 'tags') return items.every((item) => recipeText(item, 100));
+  return items.every((item) =>
+    recipeText(item.description) && (section !== 'ingredients' || recipeText(item.measure, 100)),
+  );
+}
 function renderPdf(title) {
   const safe = title
     .normalize('NFKD')
@@ -176,13 +193,7 @@ async function handleContent({ req, res, url, body, session, context, send, prob
     }
     if (method === 'POST') {
       if (!actor) return fail(401, 'unauthenticated');
-      if (
-        !valid('recipes', 'RecipeCreate', body) ||
-        !cleanText(body.title, 1, 255) ||
-        !cleanText(body.description, 1, 65535) ||
-        !validVideo(body.youtube_video_url)
-      )
-        return validation();
+      if (!valid('recipes', 'RecipeCreate', body) || !validMetadata(body)) return validation();
       const time = new Date().toISOString();
       const recipe = {
         ...body,
@@ -219,7 +230,7 @@ async function handleContent({ req, res, url, body, session, context, send, prob
       return done(204);
     }
     if (method === 'PATCH' && !section) {
-      if (!valid('recipes', 'RecipePatch', body) || !validVideo(body.youtube_video_url)) return validation();
+      if (!valid('recipes', 'RecipePatch', body) || !validMetadata(body)) return validation();
       Object.assign(
         recipe,
         body,
@@ -234,12 +245,16 @@ async function handleContent({ req, res, url, body, session, context, send, prob
         instructions: 'ReplaceInstructions',
         tags: 'ReplaceTags',
       }[section];
-      if (!valid('recipes', schema, body)) return validation();
+      if (!valid('recipes', schema, body) || !validSection(section, body[section])) return validation();
       if (scenario === 'partial-save' && section === 'instructions') return fail(503, 'mock_partial_save');
       recipe[section] =
         section === 'tags'
-          ? [...new Set(body.tags.map((item) => item.trim()))]
-          : body[section].map((item, index) => ({ ...item, position: index + 1 }));
+          ? [...new Set(body.tags.map((item) => item.trim()))].sort()
+          : body[section].map((item, index) => ({
+              position: index + 1,
+              ...(section === 'ingredients' ? { measure: item.measure.trim() } : {}),
+              description: item.description.trim(),
+            }));
       changed(recipe);
       return done(200, { data: recipe[section] });
     }

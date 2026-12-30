@@ -121,6 +121,31 @@ test('recipe discovery filters, bounds and detail obey the candidate schema', as
   assert.equal((await browser.request('/recipes/categories')).status, 200);
   assert.equal((await browser.request('/recipes/meal-types')).status, 200);
 });
+test('recipe sections normalize values, reject empty or oversized text and preserve the last save', async () => {
+  const browser = client();
+  await register(browser);
+  const created = await browser.request('/recipes', 'POST', metadata);
+  const path = '/recipes/' + created.data.data.id;
+  const save = (section, items) => browser.request(path + '/' + section, 'PUT', { [section]: items });
+  const ingredients = await save('ingredients', [{ measure: ' 1 ', description: ' ovo ' }]);
+  assert.deepEqual(ingredients.data.data, [{ position: 1, measure: '1', description: 'ovo' }]);
+  const description = 'á'.repeat(32767) + '.';
+  const steps = await save('instructions', [{ description }]);
+  assert.equal(steps.status, 200);
+  assert.deepEqual(steps.data.data, [{ position: 1, description }]);
+  const tags = await save('tags', ['ovo', ' Almoço ', 'ovo']);
+  assert.deepEqual(tags.data.data, ['Almoço', 'ovo']);
+  assert.equal((await save('ingredients', [{ measure: ' ', description: 'ovo' }])).status, 422);
+  assert.equal((await save('instructions', [{ description: '  ' }])).status, 422);
+  assert.equal((await save('instructions', [{ description: 'á'.repeat(32768) }])).status, 422);
+  assert.equal((await save('tags', ['  '])).status, 422);
+  assert.equal((await browser.request(path, 'PATCH', { title: ' ' })).status, 422);
+  const detail = (await browser.request(path)).data.data;
+  assert.deepEqual(detail.ingredients, ingredients.data.data);
+  assert.deepEqual(detail.instructions, steps.data.data);
+  assert.deepEqual(detail.tags, tags.data.data);
+  assert.equal(detail.title, metadata.title);
+});
 test('creation and sectional saves preserve partial work and enforce ownership', async () => {
   const browser = client();
   await browser.request('/auth/csrf-cookie');

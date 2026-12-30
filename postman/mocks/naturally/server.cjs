@@ -66,8 +66,17 @@ function createMock({ origin = 'http://localhost:4200' } = {}) {
         if (!/^application\/json(?:\s*;|$)/i.test(req.headers['content-type'] || '')) return problem(415, 'json_required');
         if (req.body !== undefined) body = req.body;
         else {
-          const limit = /\/images(?:\/\d+)?$/.test(url.pathname) ? 6 * 1024 * 1024 : 16384;
-          let raw = ''; for await (const chunk of req) { raw += chunk; if (Buffer.byteLength(raw) > limit) return problem(413, 'body_too_large'); }
+          // Match the local gateway for recipe bodies and images. Keep small limits for identity.
+          const recipeWrite = /^\/api\/v1\/recipes(?:\/[1-9]\d*(?:\/(?:ingredients|instructions|tags))?)?$/.test(url.pathname);
+          const limit = recipeWrite || /\/images(?:\/\d+)?$/.test(url.pathname) ? 6 * 1024 * 1024 : 16384;
+          const chunks = [];
+          let bytes = 0;
+          for await (const chunk of req) {
+            bytes += chunk.length;
+            if (bytes > limit) return problem(413, 'body_too_large');
+            chunks.push(chunk);
+          }
+          const raw = Buffer.concat(chunks).toString('utf8');
           if (versioned && url.pathname === '/api/v1/auth/email/verify' && !raw) return problem(400, 'malformed_json');
           try { body = JSON.parse(raw || '{}'); } catch { return problem(400, 'malformed_json'); }
         }
