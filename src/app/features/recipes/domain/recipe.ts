@@ -4,6 +4,35 @@ export type RecipeDetail = components['schemas']['RecipeDetail'];
 export type RecipeInput = components['schemas']['RecipeCreate'];
 export type IngredientInput = components['schemas']['ReplaceIngredients']['ingredients'][number];
 export type InstructionInput = components['schemas']['ReplaceInstructions']['instructions'][number];
+function validRecipeText(value: string): boolean {
+  const trimmed = value.trim();
+  return trimmed.length > 0 && !trimmed.includes('\0') && new TextEncoder().encode(trimmed).length <= 65535;
+}
+
+// Validate every section before the first POST makes the recipe public.
+export function recipeDraftIssue(
+  input: RecipeInput,
+  ingredients: IngredientInput[],
+  instructions: InstructionInput[],
+  tags: string[],
+): string | null {
+  if (!validRecipeText(input.title)) return 'Preencha o título da receita.';
+  if (!validRecipeText(input.description))
+    return 'Confira a descrição. Use texto válido de até 65.535 bytes.';
+  if (input.notes && !validRecipeText(input.notes))
+    return 'Confira as observações. Use texto válido de até 65.535 bytes.';
+  if (!/^\d+(?:\.\d{1,2})?$/.test(String(input.yields)))
+    return 'Use até duas casas decimais para as porções.';
+  const ingredient = ingredients.findIndex(
+    (item) => !validRecipeText(item.measure) || !validRecipeText(item.description),
+  );
+  if (ingredient !== -1) return 'Confira a medida e a descrição do ingrediente ' + (ingredient + 1) + '.';
+  const step = instructions.findIndex((item) => !validRecipeText(item.description));
+  if (step !== -1) return 'Confira o texto do passo ' + (step + 1) + '.';
+  if (tags.length > 100 || tags.some((tag) => !validRecipeText(tag) || [...tag].length > 100))
+    return 'Use até 100 tags com no máximo 100 caracteres cada.';
+  return null;
+}
 export interface RecipeQuery {
   page?: number;
   per_page?: number;
@@ -121,22 +150,24 @@ export function parseRecipe(value: unknown): Recipe {
     updated_at: text(v['updated_at']),
   };
 }
+export function parseIngredient(item: unknown) {
+  const i = record(item);
+  return {
+    position: positiveId(i['position']),
+    measure: text(i['measure']),
+    description: text(i['description']),
+  };
+}
+export function parseInstruction(item: unknown) {
+  const i = record(item);
+  return { position: positiveId(i['position']), description: text(i['description']) };
+}
 export function parseRecipeDetail(value: unknown): RecipeDetail {
   const v = record(value);
   return {
     ...parseRecipe(v),
-    ingredients: list(v['ingredients'], (item) => {
-      const i = record(item);
-      return {
-        position: positiveId(i['position']),
-        measure: text(i['measure']),
-        description: text(i['description']),
-      };
-    }),
-    instructions: list(v['instructions'], (item) => {
-      const i = record(item);
-      return { position: positiveId(i['position']), description: text(i['description']) };
-    }),
+    ingredients: list(v['ingredients'], parseIngredient),
+    instructions: list(v['instructions'], parseInstruction),
     tags: list(v['tags'], text),
   };
 }

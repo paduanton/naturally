@@ -190,7 +190,7 @@ describe('RecipeApi', () => {
     const create = http.expectOne('/api/v1/recipes');
     expect(create.request.method).toBe('POST');
     expect(create.request.body).toEqual(input);
-    create.flush({ data: recipe });
+    create.flush({ data: recipe }, { status: 201, statusText: 'Created' });
     expect((await created).id).toBe(1);
     const updated = api.update(1, input);
     http.expectOne('/api/v1/recipes/1').flush({ data: recipe });
@@ -215,15 +215,49 @@ describe('RecipeApi', () => {
       const request = http.expectOne(`/api/v1/recipes/1/${suffix}`);
       expect(request.request.method).toBe('PUT');
       expect(request.request.body).toEqual(body);
-      request.flush({ data: [] });
+      const data = suffix === 'ingredients' ? [{ ...detail.ingredients[0], measure: '1' }] : detail[suffix];
+      request.flush({ data });
       await pending;
     }
     const removed = api.remove(1);
     const request = http.expectOne('/api/v1/recipes/1');
     expect(request.request.method).toBe('DELETE');
     expect(request.request.body).toEqual({});
-    request.flush(null);
+    request.flush(null, { status: 204, statusText: 'No Content' });
     await removed;
+  });
+  it('requires a receipt for every ordered item and observes the HTTP status', async () => {
+    for (const data of [
+      [],
+      [{ ...detail.ingredients[0], position: 2 }],
+      [{ ...detail.ingredients[0], measure: '2 xícaras' }],
+      [{ ...detail.ingredients[0], description: 'feijão' }],
+      [{ position: 1, description: 'arroz' }],
+    ]) {
+      const write = api.ingredients(1, [{ measure: '1 xícara', description: 'arroz' }]);
+      http.expectOne('/api/v1/recipes/1/ingredients').flush({ data });
+      await expect(write).rejects.toThrow();
+    }
+    const removed = api.remove(1);
+    http.expectOne('/api/v1/recipes/1').flush({ data: [] });
+    await expect(removed).rejects.toThrow();
+  });
+  it('accepts normalized replies, detects changed instructions and does not accept unrelated tags', async () => {
+    const steps = api.instructions(1, [{ description: ' Cozinhe. ' }]);
+    http.expectOne('/api/v1/recipes/1/instructions').flush({ data: detail.instructions });
+    await steps;
+    const wrong = api.instructions(1, [{ description: 'Reserve.' }]);
+    http.expectOne('/api/v1/recipes/1/instructions').flush({ data: detail.instructions });
+    await expect(wrong).rejects.toThrow();
+    for (const data of [['A', 'B'], ['B', 'B'], ['A'], ['A', 'C'], [1]]) {
+      const save = api.tags(1, [' B ', 'A', 'B']);
+      http.expectOne('/api/v1/recipes/1/tags').flush({ data });
+      if (data.join() === 'A,B') await save;
+      else await expect(save).rejects.toThrow();
+    }
+    const clear = api.tags(1, []);
+    http.expectOne('/api/v1/recipes/1/tags').flush({ data: [] });
+    await clear;
   });
   it.each([true, false])('renews csrf without replay on 419; renewal=%s', async (success) => {
     const result = api.tags(1, []);

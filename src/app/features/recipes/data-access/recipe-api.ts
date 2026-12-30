@@ -6,6 +6,8 @@ import {
   IngredientInput,
   InstructionInput,
   list,
+  parseIngredient,
+  parseInstruction,
   parseRecipe,
   parseRecipeDetail,
   parseRecipePage,
@@ -50,23 +52,55 @@ export class RecipeApi {
   remove(id: number) {
     return this.write('DELETE', `/recipes/${id}`, {});
   }
-  ingredients(id: number, ingredients: IngredientInput[]) {
-    return this.write('PUT', `/recipes/${id}/ingredients`, { ingredients });
+  async ingredients(id: number, ingredients: IngredientInput[]) {
+    const response = await this.write('PUT', `/recipes/${id}/ingredients`, { ingredients });
+    const items = list(record(response)['data'], parseIngredient);
+    if (
+      items.length !== ingredients.length ||
+      items.some(
+        (item, index) =>
+          item.position !== index + 1 ||
+          item.measure !== ingredients[index].measure.trim() ||
+          item.description !== ingredients[index].description.trim(),
+      )
+    )
+      throw new Error('Ingredientes não confirmados.');
   }
-  instructions(id: number, instructions: InstructionInput[]) {
-    return this.write('PUT', `/recipes/${id}/instructions`, { instructions });
+  async instructions(id: number, instructions: InstructionInput[]) {
+    const response = await this.write('PUT', `/recipes/${id}/instructions`, { instructions });
+    const items = list(record(response)['data'], parseInstruction);
+    if (
+      items.length !== instructions.length ||
+      items.some(
+        (item, index) =>
+          item.position !== index + 1 || item.description !== instructions[index].description.trim(),
+      )
+    )
+      throw new Error('Preparo não confirmado.');
   }
-  tags(id: number, tags: string[]) {
-    return this.write('PUT', `/recipes/${id}/tags`, { tags });
+  async tags(id: number, tags: string[]) {
+    const response = await this.write('PUT', `/recipes/${id}/tags`, { tags });
+    const items = list(record(response)['data'], text);
+    const expected = new Set(tags.map((tag) => tag.trim()));
+    if (items.length !== expected.size || items.some((tag) => !expected.delete(tag)))
+      throw new Error('Tags não confirmadas.');
   }
-  private async write(method: string, path: string, body: unknown): Promise<unknown> {
+  private async write(
+    method: 'POST' | 'PATCH' | 'PUT' | 'DELETE',
+    path: string,
+    body: unknown,
+  ): Promise<unknown> {
     try {
-      return await firstValueFrom(
+      const response = await firstValueFrom(
         this.http.request<unknown>(method, this.base + path, {
           body,
+          observe: 'response',
           headers: { 'Content-Type': 'application/json' },
         }),
       );
+      const expected = { POST: 201, PATCH: 200, PUT: 200, DELETE: 204 };
+      if (response.status !== expected[method]) throw new Error('Resposta inesperada ao salvar receita.');
+      return response.body;
     } catch (error) {
       if (error instanceof HttpErrorResponse && error.status === 419)
         await firstValueFrom(this.http.get(`${this.base}/auth/csrf-cookie`)).catch(() => undefined);

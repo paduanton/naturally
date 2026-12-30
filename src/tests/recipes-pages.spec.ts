@@ -234,6 +234,58 @@ describe('recipe presentation journeys', () => {
     page.instructions.at(0).setValue({ description: 'Cozinhe' });
     return { fixture, page };
   }
+  it.each([0, 201, 408, 503])('requires explicit review after an uncertain create (%s)', async (status) => {
+    const { fixture, page } = validEditor();
+    api['create']!.mockRejectedValueOnce(new HttpErrorResponse({ status }));
+    await page.save();
+    fixture.detectChanges();
+    expect(page.hasUnsavedChanges()).toBe(true);
+    expect(fixture.nativeElement.querySelector('button[type="submit"]').disabled).toBe(true);
+    expect(fixture.nativeElement.querySelector('a[target="_blank"]').getAttribute('href')).toContain(
+      'author_id=2',
+    );
+    await page.save();
+    expect(api['create']).toHaveBeenCalledOnce();
+    expect(api['ingredients']).not.toHaveBeenCalled();
+    fixture.nativeElement.querySelector('nat-notice button').click();
+    expect(page.form.controls.title.value).toBe('Arroz');
+    expect(api['create']).toHaveBeenCalledOnce();
+    await page.save();
+    expect(api['create']).toHaveBeenCalledTimes(2);
+  });
+  it('allows correcting a rejected create without a duplicate warning', async () => {
+    const { page } = validEditor();
+    api['create']!.mockRejectedValueOnce(new HttpErrorResponse({ status: 422 }));
+    await page.save();
+    expect(page.problem()?.status).toBe(422);
+    await page.save();
+    expect(api['create']).toHaveBeenCalledTimes(2);
+  });
+  it('checks all sections before creating public metadata', async () => {
+    const { page } = validEditor();
+    const draft = page.form.getRawValue();
+    const cases: [Parameters<typeof page.form.patchValue>[0], string][] = [
+      [{ title: '  ' }, 'título'],
+      [{ description: 'á'.repeat(32768) }, 'descrição'],
+      [{ notes: 'a\u0000b' }, 'observações'],
+      [{ yields: 2.125 }, 'porções'],
+      [{ ingredients: [{ measure: ' ', description: 'arroz' }] }, 'ingrediente 1'],
+      [{ ingredients: [{ measure: '1', description: '  ' }] }, 'ingrediente 1'],
+      [{ instructions: [{ description: 'á'.repeat(32768) }] }, 'passo 1'],
+      [{ tags: 'caseiro,a\u0000b' }, 'tags'],
+    ];
+    for (const [patch, expected] of cases) {
+      page.form.patchValue(draft);
+      page.form.patchValue(patch);
+      await page.save();
+      expect(page.problem()?.message.toLowerCase()).toContain(expected);
+      expect(api['create']).not.toHaveBeenCalled();
+    }
+    page.form.patchValue({ ...draft, yields: 2.05, notes: ' ' });
+    await page.save();
+    expect(api['create']).toHaveBeenCalledOnce();
+    expect(page.problem()).toBeNull();
+  });
   it('validates before saving and preserves partial saves for retry without duplicate creation', async () => {
     const { page } = validEditor();
     page.form.controls.title.setValue('');

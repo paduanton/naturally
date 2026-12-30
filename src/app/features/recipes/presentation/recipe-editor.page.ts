@@ -8,6 +8,7 @@ import {
   categoryLabels,
   mealLabels,
   RecipeInput,
+  recipeDraftIssue,
   recipeDuration,
   recipeServings,
   validVideoUrl,
@@ -50,7 +51,21 @@ type SaveStep = 'informações' | 'ingredientes' | 'preparo' | 'tags';
           e preparo são salvos.
         </p>
         @if (problem(); as error) {
-          <nat-notice [message]="error.message" [reference]="error.correlationId" />
+          <nat-notice [message]="error.message" [reference]="error.correlationId">
+            @if (creationUncertain()) {
+              <a
+                routerLink="/recipes"
+                [queryParams]="{ author_id: activeId() }"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Conferir minhas receitas em outra aba
+              </a>
+              <button type="button" natButton tone="secondary" (click)="allowNewAttempt()">
+                Conferi e quero tentar criar de novo
+              </button>
+            }
+          </nat-notice>
         }
         @if (completed().length) {
           <p role="status">Etapas confirmadas: {{ completed().join(', ') }}.</p>
@@ -246,7 +261,7 @@ type SaveStep = 'informações' | 'ingredientes' | 'preparo' | 'tags';
           >
             Prévia da receita
           </button>
-          <button natButton type="submit" [disabled]="blocked() || gate.blocked()">
+          <button natButton type="submit" [disabled]="blocked() || gate.blocked() || creationUncertain()">
             {{ busy() ? 'Salvando por etapas…' : id() ? 'Salvar alterações' : 'Criar e salvar receita' }}
           </button>
         </form>
@@ -408,6 +423,7 @@ export class RecipeEditorPage {
   readonly moveNotice = signal('');
   readonly submitted = signal(false);
   readonly problem = signal<ApiProblem | null>(null);
+  readonly creationUncertain = signal(false);
   readonly completed = signal<string[]>([]);
   readonly categoryNames = categoryLabels;
   readonly mealNames = mealLabels;
@@ -530,8 +546,12 @@ export class RecipeEditorPage {
   hasUnsavedChanges(): boolean {
     return this.sameAuthor() && (this.busy() || this.form.dirty);
   }
+  allowNewAttempt(): void {
+    this.creationUncertain.set(false);
+    this.problem.set(null);
+  }
   async save(): Promise<void> {
-    if (this.blocked() || this.gate.blocked()) return;
+    if (this.blocked() || this.gate.blocked() || this.creationUncertain()) return;
     this.submitted.set(true);
     this.form.markAllAsTouched();
     if (this.form.invalid) return;
@@ -540,14 +560,6 @@ export class RecipeEditorPage {
       .split(',')
       .map((item) => item.trim())
       .filter(Boolean);
-    if (tags.length > 100 || tags.some((item) => item.length > 100)) {
-      this.problem.set({
-        status: 422,
-        message: 'Use até 100 tags com no máximo 100 caracteres cada.',
-        fields: {},
-      });
-      return;
-    }
     const input: RecipeInput = {
       title: value.title.trim(),
       description: value.description.trim(),
@@ -560,6 +572,11 @@ export class RecipeEditorPage {
       youtube_video_url: value.youtube_video_url.trim() || null,
       notes: value.notes.trim() || null,
     };
+    const message = recipeDraftIssue(input, value.ingredients, value.instructions, tags);
+    if (message) {
+      this.problem.set({ status: 422, message, fields: {} });
+      return;
+    }
     this.busy.set(true);
     this.problem.set(null);
     this.completed.set([]);
@@ -583,14 +600,19 @@ export class RecipeEditorPage {
       this.busy.set(false);
       await this.router.navigate(['/recipes', id]);
     } catch (error) {
-      this.showProblem(error);
+      this.showProblem(error, !this.id());
       this.form.markAsDirty();
     } finally {
       this.busy.set(false);
     }
   }
-  private showProblem(error: unknown): void {
+  private showProblem(error: unknown, creating = false): void {
     const problem = toApiProblem(error);
+    if (creating && (problem.status < 400 || problem.status === 408 || problem.status >= 500)) {
+      this.creationUncertain.set(true);
+      problem.message =
+        'Não foi possível confirmar a criação. A receita pode já estar publicada. Confira suas receitas antes de tentar de novo para evitar uma cópia.';
+    }
     this.gate.accept(problem);
     this.problem.set(problem);
   }
